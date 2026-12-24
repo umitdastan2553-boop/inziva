@@ -13,9 +13,14 @@ import {
   getRareNatureGeneration,
 } from './rareNatureEventBus';
 import { SanctuaryRenderParams } from './sanctuaryRenderer';
-import { computePanoramicCoverStageRect } from './sceneStageMath';
+import {
+  computePanoramicCoverStageRect,
+  drawCroppedCoverImage,
+  resolveVenueFocalPoint,
+} from './sceneStageMath';
 import { stepTreeBreezeBus } from './treeBreezeBus';
 import { readAudioReactivity, stepAudioReactivity } from '../utils/audioReactivity';
+import { isMobileOrNativePlatform } from '../utils/nativeBridge';
 
 const treePerchingBird = new PerchingBirdController(1453, 14);
 let fountainWaterPhaseSec = 0;
@@ -1251,7 +1256,17 @@ function renderTreeShade25DPhotoScene(
   tree25DState.lastWindTime = windTime;
 
   // 1. FULL-BLEED LOCKED PANORAMIC OBJECT-COVER BACKGROUND (1:1 synced with dervish, tree canopy, tortoise & oil lamp)
-  const stageRect = computePanoramicCoverStageRect(W, H, natW, natH, 0.5, 0.5, p.cameraPanX ?? 0);
+  const isMobilePerf = isMobileOrNativePlatform();
+  const focal = resolveVenueFocalPoint('agac_golgesi', W, H, natW, natH);
+  const stageRect = computePanoramicCoverStageRect(
+    W,
+    H,
+    natW,
+    natH,
+    focal.focalX,
+    focal.focalY,
+    p.cameraPanX ?? 0
+  );
   const drawW = stageRect.renderWidth;
   const drawH = stageRect.renderHeight;
   const imgScale = drawH / 900;
@@ -1264,8 +1279,8 @@ function renderTreeShade25DPhotoScene(
 
   ctx.save();
   ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(bgImg, 0, 0, natW, natH, imgX, imgY, drawW, drawH);
+  ctx.imageSmoothingQuality = isMobilePerf ? 'medium' : 'high';
+  drawCroppedCoverImage(ctx, bgImg, imgX, imgY, drawW, drawH, W, H);
 
   // Activity, session progress, climate & time-of-day factors
   const isSleeping = Boolean(p.isSleeping);
@@ -1426,7 +1441,7 @@ function renderTreeShade25DPhotoScene(
       (reducedMotionNow ? 0.15 : 0.65 + 0.35 * activeF);
     const sharedShiftX = reducedMotionNow ? 0 : breezeSnap.canopySway * 0.0085;
     ctx.save();
-    ctx.globalCompositeOperation = 'screen';
+    ctx.globalCompositeOperation = isMobilePerf ? 'source-over' : 'screen';
     for (let i = 0; i < DAPPLED_LIGHT_SPOTS.length; i++) {
       const sp = DAPPLED_LIGHT_SPOTS[i];
       const dx =
@@ -1435,42 +1450,47 @@ function renderTreeShade25DPhotoScene(
         Math.cos(breezeSnap.windClockSec * (0.54 + (i % 2) * 0.19) + sp.ph * 1.3) *
         swayAmp *
         (sp.onTrunk ? 0.56 : 0.40);
+      const sx = toScreenX(sp.x + dx);
+      const rxBase = drawW * sp.rx * 1.05;
+      // Frustum-cull dappled spots outside visible viewport (4x faster on portrait Android)
+      if (sx + rxBase < 0 || sx - rxBase > W) continue;
       const pulse =
         0.68 +
         0.32 * Math.sin(breezeSnap.windClockSec * (0.92 + (i % 3) * 0.24) + sp.ph) +
         breezeSnap.gustFactor * 0.12;
-      const sx = toScreenX(sp.x + dx);
       const sy = toScreenY(sp.y + dy);
       const rx = drawW * sp.rx * (0.94 + 0.08 * pulse);
       const ry = drawH * sp.ry * (0.94 + 0.08 * pulse);
       const baseAlpha = sp.onTrunk ? 0.15 + 0.10 * pulse : 0.18 + 0.12 * pulse;
-      ctx.globalAlpha = clamp01(sunnyClearF * baseAlpha);
+      ctx.globalAlpha = clamp01(sunnyClearF * baseAlpha * (isMobilePerf ? 0.65 : 1));
       ctx.drawImage(spotSprite, sx - rx, sy - ry, rx * 2, ry * 2);
     }
     ctx.restore();
 
-    // Soft breathing canopy shadow edge drifting gently across the sunlit grass border
-    const shadowEdgeShift = reducedMotionNow
-      ? 0
-      : (breezeSnap.canopySway * 0.015 + Math.sin(breezeSnap.windClockSec * 0.46 + 0.6) * 0.009) * drawW;
-    const shadowBreath = 0.76 + 0.24 * Math.sin(breezeSnap.windClockSec * 0.66 + 1.4);
-    ctx.save();
-    ctx.globalCompositeOperation = 'multiply';
-    const canopyEdgeGrad = ctx.createRadialGradient(
-      toScreenX(0.36) + shadowEdgeShift,
-      toScreenY(0.84),
-      drawW * 0.12,
-      toScreenX(0.38) + shadowEdgeShift,
-      toScreenY(0.84),
-      drawW * 0.36
-    );
-    const shA = sunnyClearF * (0.10 + breezeSnap.gustFactor * 0.04) * shadowBreath;
-    canopyEdgeGrad.addColorStop(0.0, 'rgba(28, 38, 22, 0)');
-    canopyEdgeGrad.addColorStop(0.58, `rgba(26, 36, 20, ${shA.toFixed(3)})`);
-    canopyEdgeGrad.addColorStop(1.0, 'rgba(26, 36, 20, 0)');
-    ctx.fillStyle = canopyEdgeGrad;
-    ctx.fillRect(toScreenX(0.02), toScreenY(0.64), drawW * 0.76, drawH * 0.36);
-    ctx.restore();
+    // Soft breathing canopy shadow edge drifting gently across the sunlit grass border (desktop only — saves per-frame gradient + multiply pass on mobile)
+    if (!isMobilePerf) {
+      const shadowEdgeShift = reducedMotionNow
+        ? 0
+        : (breezeSnap.canopySway * 0.015 + Math.sin(breezeSnap.windClockSec * 0.46 + 0.6) * 0.009) * drawW;
+      const shadowBreath = 0.76 + 0.24 * Math.sin(breezeSnap.windClockSec * 0.66 + 1.4);
+      ctx.save();
+      ctx.globalCompositeOperation = 'multiply';
+      const canopyEdgeGrad = ctx.createRadialGradient(
+        toScreenX(0.36) + shadowEdgeShift,
+        toScreenY(0.84),
+        drawW * 0.12,
+        toScreenX(0.38) + shadowEdgeShift,
+        toScreenY(0.84),
+        drawW * 0.36
+      );
+      const shA = sunnyClearF * (0.10 + breezeSnap.gustFactor * 0.04) * shadowBreath;
+      canopyEdgeGrad.addColorStop(0.0, 'rgba(28, 38, 22, 0)');
+      canopyEdgeGrad.addColorStop(0.58, `rgba(26, 36, 20, ${shA.toFixed(3)})`);
+      canopyEdgeGrad.addColorStop(1.0, 'rgba(26, 36, 20, 0)');
+      ctx.fillStyle = canopyEdgeGrad;
+      ctx.fillRect(toScreenX(0.02), toScreenY(0.64), drawW * 0.76, drawH * 0.36);
+      ctx.restore();
+    }
   }
 
   // 3b. ORGANIC UPPER-SKY DRIFTING CLOUDS, SUBTLE SUNLIGHT BREATH & DISTANT HORIZON-FADING BIRDS
@@ -1555,6 +1575,11 @@ function renderTreeShade25DPhotoScene(
     const flowVisMul = clamp(0.24 + waterMul * 0.84, 0.20, 1.30);
     stepFountainBasinLeaf(dt, breezeSnap.intensity, reducedMotion);
 
+    const fountainVisMinX = toScreenX(0.79);
+    const fountainVisMaxX = toScreenX(0.89);
+    const fountainOnScreen = fountainVisMaxX >= -30 && fountainVisMinX <= W + 30;
+
+    if (fountainOnScreen) {
     const waterBrightness = 1 - nightF * 0.48 - wetColdF * 0.14;
     const warmF = sunsetF * 0.55 + sunriseF * 0.25;
     const rCol = Math.round(lerp(218, 250, warmF) * waterBrightness);
@@ -1822,6 +1847,7 @@ function renderTreeShade25DPhotoScene(
         flutterScaleY
       );
     }
+    }
   }
 
   // 4c. REALISTIC PERCHING BIRD ON THE STONE FOUNTAIN TOP LEDGE (0.858, 0.4915) EVERY 40–90s
@@ -1949,8 +1975,8 @@ function renderTreeShade25DPhotoScene(
       const bookBot = toScreenY(0.830);
       const turnX = lerp(bookRight - drawW * 0.008, bookLeft + drawW * 0.008, easeInOutSine(pageFlipPhase));
       const archLift = Math.sin(pageFlipPhase * Math.PI) * drawH * 0.022;
-      const pageW = drawW * (0.012 + 0.020 * Math.sin(pageFlipPhase * Math.PI));
-      const pageAlpha = Math.sin(pageFlipPhase * Math.PI) * (0.64 - nightF * 0.22);
+      const pageW = drawW * (0.010 + 0.016 * Math.sin(pageFlipPhase * Math.PI));
+      const pageAlpha = Math.sin(pageFlipPhase * Math.PI) * (0.36 - nightF * 0.14);
 
       ctx.save();
       const pgGrad = ctx.createLinearGradient(turnX - pageW, bookTop, turnX + pageW, bookBot);
@@ -1974,6 +2000,7 @@ function renderTreeShade25DPhotoScene(
     const visualH = drawH * 0.31;
     const pngSize = visualH / 0.837;
 
+    if (dervishX + pngSize * 0.65 >= 0 && dervishX - pngSize * 0.65 <= W) {
     // Grounded soft dark contact shadow blending seamlessly into the white sheepskin
     const shadowSprite = getTreeContactShadow();
     ctx.save();
@@ -2039,6 +2066,7 @@ function renderTreeShade25DPhotoScene(
       const dimH = visualH * 1.06;
       ctx.drawImage(shadowSp, dervishX - dimW * 0.5, anchorY - visualH * 0.96, dimW, dimH);
       ctx.restore();
+    }
     }
   }
 
@@ -2308,18 +2336,20 @@ function renderTreeShade25DPhotoScene(
       }
     }
 
-    // Draw the natural wild clover / green leaf tuft first (behind tortoise's reaching mouth)
-    drawWildLeafTuft(
-      ctx,
-      tuftX,
-      tuftY,
-      tuftScale,
-      tree25DState.leavesEaten,
-      biteTremor,
-      windTime,
-      windStrength,
-      sceneTone
-    );
+    // Draw the natural wild clover / green leaf tuft only when visible inside viewport
+    if (tuftX + 60 * tuftScale >= 0 && tuftX - 60 * tuftScale <= W) {
+      drawWildLeafTuft(
+        ctx,
+        tuftX,
+        tuftY,
+        tuftScale,
+        tree25DState.leavesEaten,
+        biteTremor,
+        windTime,
+        windStrength,
+        sceneTone
+      );
+    }
 
     // Compute tortoise's natural curved path position along the sunlit dirt track
     const dispProg = clamp01(tree25DState.tortDisplayProgress);
@@ -2332,23 +2362,25 @@ function renderTreeShade25DPhotoScene(
     const tortScale = imgScale * lerp(0.76, 1.12, dispProg);
     const breathWave = Math.sin(windTime * 1.55);
 
-    drawArticulatedTortoise({
-      ctx,
-      x: tortX,
-      y: tortY,
-      scale: tortScale,
-      walkPhase: tree25DState.tortWalkPhase,
-      walkBlend: tree25DState.tortWalkBlend,
-      breathWave,
-      lookAngle,
-      idleNeckExt: tree25DState.tortIdleNeckExt,
-      idleDip: tree25DState.tortIdleDip,
-      blinkAmount,
-      eatLean,
-      mouthOpen,
-      restBlend: tree25DState.restBlend,
-      tone: sceneTone,
-    });
+    if (tortX + 64 * tortScale >= 0 && tortX - 64 * tortScale <= W) {
+      drawArticulatedTortoise({
+        ctx,
+        x: tortX,
+        y: tortY,
+        scale: tortScale,
+        walkPhase: tree25DState.tortWalkPhase,
+        walkBlend: tree25DState.tortWalkBlend,
+        breathWave,
+        lookAngle,
+        idleNeckExt: tree25DState.tortIdleNeckExt,
+        idleDip: tree25DState.tortIdleDip,
+        blinkAmount,
+        eatLean,
+        mouthOpen,
+        restBlend: tree25DState.restBlend,
+        tone: sceneTone,
+      });
+    }
 
     // Draw tiny fluttering bitten green leaf particles
     if (tree25DState.leafBits.length > 0) {

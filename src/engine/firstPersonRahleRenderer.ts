@@ -21,7 +21,11 @@ import { getCachedImage } from './imageCache';
 import { prefersReducedMotion } from './natureLifeRenderer';
 import { RAHLE_BOOK_CORNERS, RahleWritingController } from './rahleWritingSystem';
 import { computeFireFlicker } from './restSceneRenderer';
-import { computePanoramicCoverStageRect } from './sceneStageMath';
+import { computePanoramicCoverStageRect, drawCroppedCoverImage } from './sceneStageMath';
+import { isMobileOrNativePlatform } from '../utils/nativeBridge';
+
+/** Guarantees gentle panoramic look-around headroom on wide 16:9 desktop monitors strictly for Dergâh 1. Şahıs. */
+export const DERGAH_1P_PAN_OVERSCAN = 1.14;
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
@@ -2014,7 +2018,7 @@ export class FirstPersonRahleController {
     const natW = img.naturalWidth;
     const natH = img.naturalHeight;
 
-    // 1. Full-bleed locked panoramic object-cover (unified inertia + soft edge clamping with all venues)
+    // 1. Full-bleed locked panoramic object-cover (unified inertia + soft edge clamping on PC & mobile)
     const stageRect = computePanoramicCoverStageRect(
       W,
       H,
@@ -2022,7 +2026,8 @@ export class FirstPersonRahleController {
       natH,
       0.5,
       0.5,
-      p.cameraPanX ?? 0
+      p.cameraPanX ?? 0,
+      DERGAH_1P_PAN_OVERSCAN
     );
     const drawW = stageRect.renderWidth;
     const drawH = stageRect.renderHeight;
@@ -2037,8 +2042,8 @@ export class FirstPersonRahleController {
 
     ctx.save();
     ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, 0, 0, natW, natH, imgX, imgY, drawW, drawH);
+    ctx.imageSmoothingQuality = isMobileOrNativePlatform() ? 'medium' : 'high';
+    drawCroppedCoverImage(ctx, img, imgX, imgY, drawW, drawH, W, H);
 
     // Climate, time-of-day & session calmness factors
     const nightF = clamp01(palette.nightFactor);

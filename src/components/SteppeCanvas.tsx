@@ -20,6 +20,7 @@ import { DesertStoneSandCover } from './DesertStoneSandCover';
 import { FireAtmosphere } from './FireAtmosphere';
 import { SceneStage } from './SceneStage';
 import { stepAudioReactivity } from '../utils/audioReactivity';
+import { isMobileOrNativePlatform } from '../utils/nativeBridge';
 
 interface SteppeCanvasProps {
   timingRef: { current: LiveTimerClock };
@@ -98,6 +99,26 @@ export const SteppeCanvas = memo(function SteppeCanvas({
   const engineRef = useRef<SteppeCanvasEngine | null>(null);
   const [isPannedAway, setIsPannedAway] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [swipeHintVisible, setSwipeHintVisible] = useState(false);
+  const [isMobileOrNative, setIsMobileOrNative] = useState<boolean>(() =>
+    isMobileOrNativePlatform()
+  );
+
+  useEffect(() => {
+    const syncPlatform = () => {
+      setIsMobileOrNative(isMobileOrNativePlatform());
+    };
+    const mq =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(min-width: 1024px) and (pointer: fine)')
+        : null;
+    mq?.addEventListener?.('change', syncPlatform);
+    window.addEventListener('resize', syncPlatform);
+    return () => {
+      mq?.removeEventListener?.('change', syncPlatform);
+      window.removeEventListener('resize', syncPlatform);
+    };
+  }, []);
 
   const dragRef = useRef<{
     active: boolean;
@@ -163,11 +184,37 @@ export const SteppeCanvas = memo(function SteppeCanvas({
     onEnvironmentUpdate,
   ]);
 
-  const isPanoramicScene = focusStyle === 'sitting' && !isSleeping;
   const isRahleFirstPerson =
     focusStyle === 'sitting' &&
     sittingVenue === 'dergah_hucresi' &&
     cameraViewMode === 'first_person';
+  // Dergâh 1. Şahıs pans on BOTH PC and Mobile/APK; all other sitting venues pan ONLY on Mobile/APK
+  const isPanoramicScene =
+    focusStyle === 'sitting' && !isSleeping && (isRahleFirstPerson || isMobileOrNative);
+
+  // Brief, unobtrusive swipe cue when entering a wide panoramic scene on a portrait phone
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const isPortraitNow = window.innerHeight > window.innerWidth;
+    if (!isPanoramicScene || !isPortraitNow || isRahleFirstPerson) {
+      setSwipeHintVisible(false);
+      return;
+    }
+    setSwipeHintVisible(true);
+    const timer = window.setTimeout(() => setSwipeHintVisible(false), 2900);
+    const hideIfLandscape = () => {
+      if (window.innerWidth >= window.innerHeight) {
+        setSwipeHintVisible(false);
+      }
+    };
+    window.addEventListener('resize', hideIfLandscape);
+    window.addEventListener('orientationchange', hideIfLandscape);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('resize', hideIfLandscape);
+      window.removeEventListener('orientationchange', hideIfLandscape);
+    };
+  }, [isPanoramicScene, isRahleFirstPerson, sittingVenue, cameraViewMode]);
 
   // Mount-only effect: initializes high-DPI canvas engine and starts uninterrupted 60 FPS loop
   useEffect(() => {
@@ -241,12 +288,17 @@ export const SteppeCanvas = memo(function SteppeCanvas({
             if (sandEl) sandEl.style.visibility = 'visible';
           }
 
+          const hasSandTint = nightF > 0.02 || goldenF > 0.02;
           const sandBrightness = (1 - nightF * 0.56 - goldenF * 0.08).toFixed(3);
           const sandSaturate = (1 + goldenF * 0.24 - nightF * 0.34).toFixed(3);
           const sandHue = (-goldenF * 8 + nightF * 14).toFixed(1);
-          const sandFilter = `brightness(${sandBrightness}) saturate(${sandSaturate}) hue-rotate(${sandHue}deg)`;
+          const sandFilter = hasSandTint
+            ? `brightness(${sandBrightness}) saturate(${sandSaturate}) hue-rotate(${sandHue}deg)`
+            : 'none';
           const particleBrightness = (1 - nightF * 0.45 - goldenF * 0.05).toFixed(3);
-          const particleFilter = `brightness(${particleBrightness}) saturate(${sandSaturate}) hue-rotate(${sandHue}deg)`;
+          const particleFilter = hasSandTint
+            ? `brightness(${particleBrightness}) saturate(${sandSaturate}) hue-rotate(${sandHue}deg)`
+            : 'none';
 
           // Always ensure newly mounted sandStageRef inherits the latest locked bounds immediately
           if (sandEl && needsSandInit) {
@@ -420,6 +472,7 @@ export const SteppeCanvas = memo(function SteppeCanvas({
     dragRef.current.startX = e.clientX;
     dragRef.current.startY = e.clientY;
     dragRef.current.moved = false;
+    setSwipeHintVisible(false);
     setIsDragging(true);
     engine.beginScenePan();
 
@@ -483,6 +536,17 @@ export const SteppeCanvas = memo(function SteppeCanvas({
     engineRef.current?.resetScenePan();
   };
 
+  // On PC desktop, allow trackpad/mouse horizontal or vertical scroll wheel to gently pan Dergâh 1. Şahıs
+  const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
+    if (!isRahleFirstPerson || isSleeping) return;
+    const engine = engineRef.current;
+    if (!engine || !engine.canPanScene()) return;
+    const primaryDelta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (Math.abs(primaryDelta) < 0.5) return;
+    engine.panSceneByPixels(-primaryDelta * 0.65, 0, 0.016);
+    engine.endScenePan(120);
+  };
+
   return (
     <SceneStage
       focusStyle={focusStyle}
@@ -490,17 +554,29 @@ export const SteppeCanvas = memo(function SteppeCanvas({
       cameraViewMode={cameraViewMode}
       onViewportChange={() => engineRef.current?.resize()}
       overlayChildren={
-        isPanoramicScene && isPannedAway ? (
-          <button
-            type="button"
-            onClick={() => engineRef.current?.resetScenePan()}
-            aria-label={isRahleFirstPerson ? 'Rahleye dön' : 'Merkeze dön'}
-            className="fixed right-[max(12px,env(safe-area-inset-right))] bottom-[max(18px,calc(env(safe-area-inset-bottom)+12px))] z-20 flex items-center gap-1.5 rounded-full border border-[#f5e6cc]/24 bg-[#0d1511]/58 px-3.5 py-2 text-[11.5px] font-light tracking-[0.03em] text-[#fcf4e4]/92 backdrop-blur-md shadow-[0_6px_22px_rgba(4,8,6,0.42)] transition-colors duration-200 hover:border-[#f5dfa9]/48 hover:bg-[#0d1511]/76 hover:text-[#fff9ee] cursor-pointer"
-          >
-            <RotateCcw className="h-3.5 w-3.5 shrink-0 text-[#f3d492]" strokeWidth={1.65} />
-            <span>{isRahleFirstPerson ? 'Rahleye Dön' : 'Merkeze Dön'}</span>
-          </button>
-        ) : null
+        <>
+          {isPanoramicScene && swipeHintVisible && !isPannedAway && (
+            <div
+              aria-hidden="true"
+              style={{ bottom: 'calc(var(--menzil-safe-bottom) + 64px)' }}
+              className="fixed left-1/2 z-20 -translate-x-1/2 pointer-events-none select-none rounded-full border border-[#f5e6cc]/22 bg-[#0b130f]/82 px-3.5 py-1.5 text-[11px] font-light tracking-[0.04em] text-[#f7ecd6]/90 shadow-[0_6px_20px_rgba(4,8,6,0.42)] whitespace-nowrap"
+            >
+              ← Etrafa bakmak için kaydır →
+            </div>
+          )}
+          {isPanoramicScene && isPannedAway && (
+            <button
+              type="button"
+              onClick={() => engineRef.current?.resetScenePan()}
+              aria-label={isRahleFirstPerson ? 'Rahleye dön' : 'Merkeze dön'}
+              style={{ bottom: 'var(--menzil-safe-bottom)' }}
+              className="fixed right-[max(12px,env(safe-area-inset-right))] z-20 flex items-center gap-1.5 rounded-full border border-[#f5e6cc]/24 bg-[#0d1511]/58 px-3.5 py-2 text-[11.5px] font-light tracking-[0.03em] text-[#fcf4e4]/92 backdrop-blur-md shadow-[0_6px_22px_rgba(4,8,6,0.42)] transition-colors duration-200 hover:border-[#f5dfa9]/48 hover:bg-[#0d1511]/76 hover:text-[#fff9ee] cursor-pointer"
+            >
+              <RotateCcw className="h-3.5 w-3.5 shrink-0 text-[#f3d492]" strokeWidth={1.65} />
+              <span>{isRahleFirstPerson ? 'Rahleye Dön' : 'Merkeze Dön'}</span>
+            </button>
+          )}
+        </>
       }
     >
       <canvas
@@ -511,11 +587,15 @@ export const SteppeCanvas = memo(function SteppeCanvas({
         onPointerUp={finishPointerDrag}
         onPointerCancel={finishPointerDrag}
         onDoubleClick={handleDoubleClick}
+        onWheel={handleWheel}
+        style={{ backfaceVisibility: 'hidden', transform: 'translateZ(0)' }}
         className={`absolute inset-0 h-full w-full block ${
           isPanoramicScene
             ? isDragging
-              ? 'cursor-grabbing touch-pan-y select-none'
-              : 'touch-pan-y select-none'
+              ? 'cursor-grabbing touch-none select-none'
+              : isRahleFirstPerson
+                ? 'cursor-grab touch-none select-none'
+                : 'touch-none select-none'
             : ''
         }`}
       />
@@ -525,6 +605,7 @@ export const SteppeCanvas = memo(function SteppeCanvas({
         sittingVenue={sittingVenue}
         cameraViewMode={cameraViewMode}
         stageRef={fireStageRef}
+        isMobileOptimized={isMobileOrNative}
       />
 
       <DesertStoneSandCover

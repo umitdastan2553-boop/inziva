@@ -88,7 +88,8 @@ export function PauseQuoteOverlay({
 
   return (
     <div
-      className={`fixed top-[max(4.2rem,calc(env(safe-area-inset-top)+3.55rem))] left-0 right-0 z-30 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] flex justify-center pointer-events-none transition-[padding] duration-500 ${
+      style={{ top: 'calc(var(--menzil-safe-top) + 46px)' }}
+      className={`fixed left-0 right-0 z-30 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] flex justify-center pointer-events-none transition-[padding] duration-500 ${
         sidebarOpen
           ? 'sm:pl-[calc(292px+env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))]'
           : 'sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))]'
@@ -97,7 +98,10 @@ export function PauseQuoteOverlay({
       <div
         role="region"
         aria-label="İstirahat sözü"
-        className={`relative pointer-events-auto w-full max-w-[520px] max-h-[calc(100dvh-max(7.25rem,env(safe-area-inset-top)+env(safe-area-inset-bottom)+5.75rem))] overflow-y-auto menzil-scroll rounded-2xl border border-[#f2dca9]/22 bg-[#0d1410]/64 backdrop-blur-xl px-5 pt-12 pb-5 sm:px-10 sm:pt-12 sm:pb-6 shadow-[0_16px_46px_rgba(4,7,5,0.44)] text-center transition-all duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        style={{
+          maxHeight: 'calc(100dvh - var(--menzil-safe-top) - var(--menzil-safe-bottom) - 56px)',
+        }}
+        className={`relative pointer-events-auto w-full max-w-[520px] overflow-y-auto menzil-scroll rounded-2xl border border-[#f2dca9]/22 bg-[#0d1410]/64 backdrop-blur-xl px-5 pt-12 pb-5 sm:px-10 sm:pt-12 sm:pb-6 shadow-[0_16px_46px_rgba(4,7,5,0.44)] text-center transition-all duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
           visible
             ? 'opacity-100 translate-y-0 scale-100'
             : 'opacity-0 -translate-y-2 scale-[0.985] pointer-events-none'

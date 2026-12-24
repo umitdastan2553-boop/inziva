@@ -60,6 +60,11 @@ interface CapacitorSplashScreenPlugin {
   hide?: (options?: { fadeOutDuration?: number }) => Promise<void> | void;
 }
 
+interface CapacitorScreenOrientationPlugin {
+  lock?: (options: { orientation: 'landscape' | 'portrait' }) => Promise<void> | void;
+  unlock?: () => Promise<void> | void;
+}
+
 interface CapacitorRuntime {
   isNativePlatform?: () => boolean;
   getPlatform?: () => string;
@@ -70,6 +75,7 @@ interface CapacitorRuntime {
     App?: CapacitorAppPlugin;
     Haptics?: CapacitorHapticsPlugin;
     SplashScreen?: CapacitorSplashScreenPlugin;
+    ScreenOrientation?: CapacitorScreenOrientationPlugin;
   };
 }
 
@@ -114,6 +120,29 @@ export function isCapacitorNative(): boolean {
     // Fall through
   }
   return false;
+}
+
+/**
+ * Returns `true` strictly on wide desktop browsers with a fine pointer (mouse/trackpad)
+ * outside a native Capacitor APK container.
+ */
+export function isDesktopWideFinePointer(): boolean {
+  if (isCapacitorNative()) return false;
+  if (typeof window === 'undefined') return true;
+  if (typeof window.matchMedia === 'function') {
+    return window.matchMedia('(min-width: 1024px) and (pointer: fine)').matches;
+  }
+  return window.innerWidth >= 1024;
+}
+
+/**
+ * Returns `true` inside an Android/iOS Capacitor APK or on narrow/touch mobile viewports.
+ * Used to enable mobile-only panoramic panning and GPU flicker-safe rendering.
+ */
+export function isMobileOrNativePlatform(): boolean {
+  if (isCapacitorNative()) return true;
+  if (typeof window === 'undefined') return false;
+  return !isDesktopWideFinePointer();
 }
 
 export function hasNativeOrWebNotifications(): boolean {
@@ -556,3 +585,85 @@ export function hideNativeSplash(fadeOutDuration = 400): void {
     // Ignore native splash errors gracefully
   }
 }
+
+/**
+ * Toggles between full-scene Landscape (16:9) and Portrait on mobile/APK.
+ * Uses Capacitor's ScreenOrientation plugin when available, falling back to the
+ * standard Web Screen Orientation API (with fullscreen assist if required by WebView).
+ */
+export async function toggleMobileLandscapeOrientation(): Promise<
+  'landscape' | 'portrait' | 'unsupported'
+> {
+  if (typeof window === 'undefined') return 'unsupported';
+  const currentlyLandscape = window.innerWidth > window.innerHeight;
+  const target: 'landscape' | 'portrait' = currentlyLandscape ? 'portrait' : 'landscape';
+
+  const nativeOrient = getCapacitor()?.Plugins?.ScreenOrientation;
+  if (nativeOrient) {
+    try {
+      if (target === 'portrait' && typeof nativeOrient.unlock === 'function') {
+        await nativeOrient.unlock();
+        return 'portrait';
+      }
+      if (typeof nativeOrient.lock === 'function') {
+        await nativeOrient.lock({ orientation: target });
+        return target;
+      }
+    } catch {
+      // Fall through to Web Screen Orientation API
+    }
+  }
+
+  const webOrient = (
+    window.screen as unknown as {
+      orientation?: {
+        lock?: (o: string) => Promise<void>;
+        unlock?: () => void;
+      };
+    }
+  )?.orientation;
+
+  if (webOrient) {
+    if (target === 'portrait') {
+      try {
+        if (typeof webOrient.unlock === 'function') {
+          webOrient.unlock();
+        }
+        if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+          await document.exitFullscreen().catch(() => {});
+        }
+        return 'portrait';
+      } catch {
+        // Ignore unlock error
+      }
+    } else if (typeof webOrient.lock === 'function') {
+      try {
+        await webOrient.lock('landscape');
+        return 'landscape';
+      } catch {
+        // Many Android WebViews require fullscreen before locking screen orientation
+        let enteredFullscreenHere = false;
+        try {
+          if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+            await document.documentElement.requestFullscreen();
+            enteredFullscreenHere = true;
+            await webOrient.lock('landscape');
+            return 'landscape';
+          }
+        } catch {
+          if (
+            enteredFullscreenHere &&
+            document.fullscreenElement &&
+            typeof document.exitFullscreen === 'function'
+          ) {
+            await document.exitFullscreen().catch(() => {});
+          }
+          // Orientation lock unsupported in this WebView without native plugin
+        }
+      }
+    }
+  }
+
+  return 'unsupported';
+}
+

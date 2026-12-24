@@ -13,7 +13,12 @@ import {
 } from './caveAtmosphere';
 import { computeFireFlicker, drawMeadowCampfire, drawSanctuaryDervish } from './restSceneRenderer';
 import { SanctuaryRenderParams } from './sanctuaryRenderer';
-import { computePanoramicCoverStageRect } from './sceneStageMath';
+import {
+  computePanoramicCoverStageRect,
+  drawCroppedCoverImage,
+  resolveVenueFocalPoint,
+} from './sceneStageMath';
+import { isMobileOrNativePlatform } from '../utils/nativeBridge';
 
 const cavePerchingBird = new PerchingBirdController(2027, 19);
 
@@ -1081,7 +1086,16 @@ function renderCave25DPhotoScene(
   cave25DState.lastWindTime = windTime;
 
   // 1. FULL-BLEED LOCKED PANORAMIC OBJECT-COVER BACKGROUND (1:1 synced with all cave layers)
-  const stageRect = computePanoramicCoverStageRect(W, H, natW, natH, 0.5, 0.5, p.cameraPanX ?? 0);
+  const focal = resolveVenueFocalPoint('magara', W, H, natW, natH);
+  const stageRect = computePanoramicCoverStageRect(
+    W,
+    H,
+    natW,
+    natH,
+    focal.focalX,
+    focal.focalY,
+    p.cameraPanX ?? 0
+  );
   const drawW = stageRect.renderWidth;
   const drawH = stageRect.renderHeight;
   const imgScale = drawH / 900;
@@ -1094,8 +1108,8 @@ function renderCave25DPhotoScene(
 
   ctx.save();
   ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(bgImg, 0, 0, natW, natH, imgX, imgY, drawW, drawH);
+  ctx.imageSmoothingQuality = isMobileOrNativePlatform() ? 'medium' : 'high';
+  drawCroppedCoverImage(ctx, bgImg, imgX, imgY, drawW, drawH, W, H);
 
   // Subtle soft-masked wind rustle strictly on the upper-right green bush leaves (rocks & floor 100% locked!)
   drawCave3PBushWindRustle(

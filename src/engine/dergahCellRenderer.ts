@@ -15,8 +15,9 @@ import {
 } from './rareNatureEventBus';
 import { computeFireFlicker, drawSanctuaryDervish } from './restSceneRenderer';
 import { SanctuaryRenderParams } from './sanctuaryRenderer';
-import { computePanoramicCoverStageRect } from './sceneStageMath';
+import { computePanoramicCoverStageRect, drawCroppedCoverImage } from './sceneStageMath';
 import { readAudioReactivity, stepAudioReactivity } from '../utils/audioReactivity';
+import { isMobileOrNativePlatform } from '../utils/nativeBridge';
 
 const dergahCloudShadowEvent = createRareTimedEventState(210, 360);
 let lastDergahCloudWindTime = -1;
@@ -3133,8 +3134,8 @@ function renderDergah3DPhotoScene(
 
   ctx.save();
   ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(bgImg, 0, 0, natW, natH, imgX, imgY, drawW, drawH);
+  ctx.imageSmoothingQuality = isMobileOrNativePlatform() ? 'medium' : 'high';
+  drawCroppedCoverImage(ctx, bgImg, imgX, imgY, drawW, drawH, W, H);
 
   // Climate, time-of-day & session calmness factors (1:1 harmonized with 1st-Person Rahle Başı)
   const isSleeping = Boolean(p.isSleeping);

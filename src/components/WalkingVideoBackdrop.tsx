@@ -24,10 +24,15 @@ import {
 } from '../utils/audioReactivity';
 import { SceneStage } from './SceneStage';
 import type { LiveTimerClock } from '../engine/steppeScene';
+import {
+  isCapacitorNative,
+  isMobileOrNativePlatform,
+  subscribeAppStateChange,
+} from '../utils/nativeBridge';
 
 const walkingRisingBirdEvent = createRareTimedEventState(180, 300);
 
-const VIDEO_SRC = '/yuruyus-3p.mp4';
+const VIDEO_SRC = `${import.meta.env.BASE_URL || './'}yuruyus-3p.mp4`;
 export const DEFAULT_WALKING_TRIM_START = 0.3;
 export const DEFAULT_WALKING_TRIM_END = 0.3;
 export const MIN_WALKING_TRIM = 0.0;
@@ -750,8 +755,15 @@ export const WalkingVideoBackdrop = forwardRef<WalkingVideoHandle, WalkingVideoB
       breath.style.transform = `translate3d(${xBreath.toFixed(2)}vw, 0, 0)`;
     };
 
-    // 1. Fetch `/yuruyus-3p.mp4` once into RAM Blob URL so A/B seeks have zero network/disk latency
+    // 1. On desktop web, fetch `yuruyus-3p.mp4` once into RAM Blob URL for zero-latency seeks.
+    // Inside a Capacitor Android APK, the MP4 is already bundled locally on disk — duplicating
+    // 18MB into JS heap RAM alongside two hardware video decoders risks OOM crashes on budget devices.
     useEffect(() => {
+      if (isCapacitorNative()) {
+        setBlobUrl(VIDEO_SRC);
+        return;
+      }
+
       const controller = new AbortController();
       let createdUrl: string | null = null;
       let cancelled = false;
@@ -1199,10 +1211,21 @@ export const WalkingVideoBackdrop = forwardRef<WalkingVideoHandle, WalkingVideoB
         }
       };
 
+      const handleAppState = (isActive: boolean) => {
+        if (!isActive) {
+          videoARef.current?.pause();
+          videoBRef.current?.pause();
+          return;
+        }
+        ensurePlaying();
+      };
+
+      const unsubscribeAppState = subscribeAppStateChange(handleAppState);
       document.addEventListener('visibilitychange', ensurePlaying);
       window.addEventListener('pointerdown', ensurePlaying, { passive: true });
       window.addEventListener('touchstart', ensurePlaying, { passive: true });
       return () => {
+        unsubscribeAppState();
         document.removeEventListener('visibilitychange', ensurePlaying);
         window.removeEventListener('pointerdown', ensurePlaying);
         window.removeEventListener('touchstart', ensurePlaying);
@@ -1301,6 +1324,7 @@ export const WalkingVideoBackdrop = forwardRef<WalkingVideoHandle, WalkingVideoB
     const mistUiScrimOpacity = clamp(denseBase * (isNight ? 0.18 : 0.86), 0, 0.86);
 
     const mistTransitionStyle = 'opacity 2600ms cubic-bezier(0.22, 0.61, 0.36, 1)';
+    const isMobileWebView = useMemo(() => isMobileOrNativePlatform(), []);
 
     return (
       <SceneStage
@@ -1308,7 +1332,7 @@ export const WalkingVideoBackdrop = forwardRef<WalkingVideoHandle, WalkingVideoB
         sittingVenue="dergah_hucresi"
         cameraViewMode="third_person"
       >
-        {/* z-0: Full-bleed RAM-cached dual A/B video backdrop (pre-rolled 1.2s smoothstep crossfade, Plane 1 locked) */}
+        {/* z-0: Full-bleed dual A/B video backdrop (pre-rolled 1.2s smoothstep crossfade, Plane 1 locked) */}
         <div
           aria-label="Yürüyüş arka plan sahnesi"
           className="absolute inset-0 z-0 overflow-hidden bg-[#0a0f0c]"
@@ -1316,7 +1340,11 @@ export const WalkingVideoBackdrop = forwardRef<WalkingVideoHandle, WalkingVideoB
           <div
             ref={videoSwayWrapRef}
             className="absolute inset-0 h-full w-full pointer-events-none select-none"
-            style={{ willChange: 'transform', transform: 'translate3d(0, 0, 0)' }}
+            style={{
+              willChange: 'transform',
+              transform: 'translate3d(0, 0, 0)',
+              backfaceVisibility: 'hidden',
+            }}
           >
             <video
               ref={videoARef}
@@ -1332,7 +1360,7 @@ export const WalkingVideoBackdrop = forwardRef<WalkingVideoHandle, WalkingVideoB
               className="absolute inset-0 h-full w-full object-cover object-center pointer-events-none select-none"
               style={{
                 transform: 'translate3d(0, 0, 0)',
-                willChange: 'opacity',
+                backfaceVisibility: 'hidden',
               }}
             />
             <video
@@ -1349,7 +1377,7 @@ export const WalkingVideoBackdrop = forwardRef<WalkingVideoHandle, WalkingVideoB
               className="absolute inset-0 h-full w-full object-cover object-center pointer-events-none select-none"
               style={{
                 transform: 'translate3d(0, 0, 0)',
-                willChange: 'opacity',
+                backfaceVisibility: 'hidden',
               }}
             />
           </div>
@@ -1369,16 +1397,24 @@ export const WalkingVideoBackdrop = forwardRef<WalkingVideoHandle, WalkingVideoB
           aria-hidden="true"
           className="fixed inset-0 z-[2] pointer-events-none overflow-hidden select-none"
         >
-          {/* 2A. Fixed-radius optical fog diffusion (ONLY opacity animates -> 60 FPS GPU-friendly) */}
+          {/* 2A. Optical fog diffusion (desktop uses backdrop blur; Android WebView uses matte haze veil to prevent video black-flicker) */}
           <div
             className="absolute inset-0 pointer-events-none"
-            style={{
-              opacity: blurLayerOpacity,
-              transition: mistTransitionStyle,
-              willChange: 'opacity',
-              backdropFilter: 'blur(9px)',
-              WebkitBackdropFilter: 'blur(9px)',
-            }}
+            style={
+              isMobileWebView
+                ? {
+                    opacity: blurLayerOpacity * 0.42,
+                    transition: mistTransitionStyle,
+                    background:
+                      'linear-gradient(180deg, rgba(182, 192, 200, 0.32) 0%, rgba(196, 203, 208, 0.24) 52%, rgba(176, 185, 190, 0.28) 100%)',
+                  }
+                : {
+                    opacity: blurLayerOpacity,
+                    transition: mistTransitionStyle,
+                    backdropFilter: 'blur(9px)',
+                    WebkitBackdropFilter: 'blur(9px)',
+                  }
+            }
           />
 
           {/* 2B. Deep Matte Seher Base Veil (#B8C1C8 -> #CFD5DA & muted warm ash-gray, zero harsh #FFF)
@@ -1388,7 +1424,6 @@ export const WalkingVideoBackdrop = forwardRef<WalkingVideoHandle, WalkingVideoB
             style={{
               opacity: denseVeilOpacity,
               transition: mistTransitionStyle,
-              willChange: 'opacity',
               // Very subtle center silhouette breath (~9% dip right over the walker) so a ghostly form lingers
               WebkitMaskImage:
                 'radial-gradient(ellipse 22% 40% at 50% 56%, rgba(0,0,0,0.89) 0%, rgba(0,0,0,0.96) 52%, rgba(0,0,0,1) 100%)',
@@ -1403,10 +1438,9 @@ export const WalkingVideoBackdrop = forwardRef<WalkingVideoHandle, WalkingVideoB
           <div
             className="absolute inset-0 pointer-events-none"
             style={{
-              opacity: seherCoolOpacity,
+              opacity: isMobileWebView ? seherCoolOpacity * 0.55 : seherCoolOpacity,
               transition: mistTransitionStyle,
-              willChange: 'opacity',
-              mixBlendMode: 'soft-light',
+              ...(isMobileWebView ? {} : { mixBlendMode: 'soft-light' as const }),
               background:
                 'linear-gradient(180deg, rgba(124, 150, 178, 0.48) 0%, rgba(154, 176, 196, 0.36) 46%, rgba(128, 148, 164, 0.24) 78%, rgba(108, 128, 144, 0.18) 100%)',
             }}
@@ -1418,7 +1452,6 @@ export const WalkingVideoBackdrop = forwardRef<WalkingVideoHandle, WalkingVideoB
             style={{
               opacity: farParallaxOpacity,
               transition: mistTransitionStyle,
-              willChange: 'opacity',
               WebkitMaskImage:
                 'linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0.52) 18%, rgba(0,0,0,1) 44%, rgba(0,0,0,0.88) 78%, rgba(0,0,0,0.45) 100%)',
               maskImage:
@@ -1544,14 +1577,13 @@ export const WalkingVideoBackdrop = forwardRef<WalkingVideoHandle, WalkingVideoB
             </div>
           </div>
 
-          {/* 2G. Günün Ağarması (45%..75%): Subtle golden-amber horizon sunlight via `soft-light` with calm breathing softness */}
+          {/* 2G. Günün Ağarması (45%..75%): Subtle golden-amber horizon sunlight (normal blend on Android WebView) */}
           <div
             className="absolute inset-0 pointer-events-none overflow-hidden"
             style={{
-              opacity: dawnSunlightOpacity,
+              opacity: isMobileWebView ? dawnSunlightOpacity * 0.42 : dawnSunlightOpacity,
               transition: mistTransitionStyle,
-              willChange: 'opacity',
-              mixBlendMode: 'soft-light',
+              ...(isMobileWebView ? {} : { mixBlendMode: 'soft-light' as const }),
             }}
           >
             <div
@@ -1567,10 +1599,9 @@ export const WalkingVideoBackdrop = forwardRef<WalkingVideoHandle, WalkingVideoB
           <div
             className="absolute inset-0 pointer-events-none overflow-hidden"
             style={{
-              opacity: kuslukLightOpacity,
+              opacity: isMobileWebView ? kuslukLightOpacity * 0.4 : kuslukLightOpacity,
               transition: mistTransitionStyle,
-              willChange: 'opacity',
-              mixBlendMode: 'soft-light',
+              ...(isMobileWebView ? {} : { mixBlendMode: 'soft-light' as const }),
             }}
           >
             <div
@@ -1653,9 +1684,10 @@ export const WalkingVideoBackdrop = forwardRef<WalkingVideoHandle, WalkingVideoB
             style={{
               opacity: 0,
               willChange: 'transform, opacity',
-              mixBlendMode: 'soft-light',
-              background:
-                'radial-gradient(ellipse 44% 42% at 50% 56%, rgba(255, 246, 224, 0.72) 0%, rgba(238, 242, 232, 0.34) 48%, rgba(238, 242, 232, 0) 80%)',
+              ...(isMobileWebView ? {} : { mixBlendMode: 'soft-light' as const }),
+              background: isMobileWebView
+                ? 'radial-gradient(ellipse 44% 42% at 50% 56%, rgba(255, 246, 224, 0.34) 0%, rgba(238, 242, 232, 0.16) 48%, rgba(238, 242, 232, 0) 80%)'
+                : 'radial-gradient(ellipse 44% 42% at 50% 56%, rgba(255, 246, 224, 0.72) 0%, rgba(238, 242, 232, 0.34) 48%, rgba(238, 242, 232, 0) 80%)',
             }}
           />
         </div>

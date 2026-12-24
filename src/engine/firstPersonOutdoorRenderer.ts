@@ -7,7 +7,7 @@ import {
 } from './caveAtmosphere';
 import { drawDriftingSkyClouds, prefersReducedMotion } from './natureLifeRenderer';
 import { drawMountainValleyVista } from './sanctuaryRenderer';
-import { computePanoramicCoverStageRect } from './sceneStageMath';
+import { computePanoramicCoverStageRect, drawCroppedCoverImage } from './sceneStageMath';
 import { readAudioReactivity, stepAudioReactivity } from '../utils/audioReactivity';
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -2804,7 +2804,7 @@ function renderFirstPersonCavePhotoScene(
   p.onPhotoBounds?.(drawX, drawY, drawW, drawH, nightF, goldenF);
 
   // 1. Draw the clean hands-free photographed 1st-person cave, kandil & open manuscript vista
-  ctx.drawImage(bgImg, drawX, drawY, drawW, drawH);
+  drawCroppedCoverImage(ctx, bgImg, drawX, drawY, drawW, drawH, W, H);
 
   // =========================================================================
   // 2. STRICTLY CLIPPED WIDE CAVE MOUTH OPENING (SKY, VALLEY BIRDS, RAIN & SNOW)

@@ -2,6 +2,17 @@ import { Component, ErrorInfo, ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import { isCapacitorNative, isMobileOrNativePlatform } from './utils/nativeBridge';
+
+if (typeof document !== 'undefined') {
+  const rootEl = document.documentElement;
+  const syncPlatformClasses = () => {
+    rootEl.classList.toggle('menzil-native-android', isCapacitorNative());
+    rootEl.classList.toggle('menzil-mobile-webview', isMobileOrNativePlatform());
+  };
+  syncPlatformClasses();
+  window.addEventListener('resize', syncPlatformClasses, { passive: true });
+}
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -49,7 +60,8 @@ createRoot(document.getElementById('root')!).render(
 
 if ('serviceWorker' in navigator) {
   const host = window.location.hostname;
-  const isPreviewOrDevHost =
+  const skipServiceWorker =
+    isCapacitorNative() ||
     import.meta.env.DEV ||
     host === 'localhost' ||
     host === '127.0.0.1' ||
@@ -59,8 +71,8 @@ if ('serviceWorker' in navigator) {
     host.endsWith('.run.app');
 
   window.addEventListener('load', () => {
-    if (isPreviewOrDevHost) {
-      // Unregister stale preview SWs & clear old caches so dev/preview hosts never double-fetch or hit 429
+    if (skipServiceWorker) {
+      // Unregister stale SWs inside Capacitor APK & dev/preview hosts so bundled assets never go stale
       navigator.serviceWorker
         .getRegistrations()
         .then((regs) => Promise.all(regs.map((r) => r.unregister())))

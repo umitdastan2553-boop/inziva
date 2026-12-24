@@ -79,12 +79,14 @@ import {
   hapticSoft,
   hapticTick,
   hasNativeOrWebNotifications,
+  isMobileOrNativePlatform,
   registerHardwareBackButton,
   requestLocalNotificationPermission,
   scheduleSessionEndNotification,
   setHapticsEnabled,
   showImmediateFallbackNotification,
   subscribeAppStateChange,
+  toggleMobileLandscapeOrientation,
 } from './utils/nativeBridge';
 import {
   bindUiSoundAudioContextProvider,
@@ -444,6 +446,9 @@ export default function App() {
   const [exitToastVisible, setExitToastVisible] = useState<boolean>(false);
   const lastBackPressRef = useRef<number>(0);
   const exitToastTimerRef = useRef<number | null>(null);
+  const [orientationToastVisible, setOrientationToastVisible] = useState<boolean>(false);
+  const orientationToastTimerRef = useRef<number | null>(null);
+  const [showMobileOrientationToggle] = useState<boolean>(() => isMobileOrNativePlatform());
 
   const [zenMode, setZenMode] = useState<boolean>(false);
   const [zenHudVisible, setZenHudVisible] = useState<boolean>(false);
@@ -2121,6 +2126,30 @@ export default function App() {
     }
   }, []);
 
+  const handleToggleOrientation = useCallback(() => {
+    hapticTick();
+    void toggleMobileLandscapeOrientation().then((result) => {
+      if (result === 'unsupported') {
+        setOrientationToastVisible(true);
+        if (orientationToastTimerRef.current !== null) {
+          window.clearTimeout(orientationToastTimerRef.current);
+        }
+        orientationToastTimerRef.current = window.setTimeout(() => {
+          setOrientationToastVisible(false);
+          orientationToastTimerRef.current = null;
+        }, 2800);
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (orientationToastTimerRef.current !== null) {
+        window.clearTimeout(orientationToastTimerRef.current);
+      }
+    };
+  }, []);
+
   const handleExitZenMode = useCallback(() => {
     setZenMode(false);
     setZenHudVisible(false);
@@ -2556,6 +2585,8 @@ export default function App() {
         sidebarOpen={sidebarOpen}
         zenMode={zenMode}
         controlsDimmed={controlsDimmed}
+        showOrientationToggle={showMobileOrientationToggle}
+        onToggleOrientation={handleToggleOrientation}
         onToggleDefter={handleToggleDefter}
         onToggleAtmosphere={handleToggleAtmosphere}
         onEnterZenMode={handleEnterZenMode}
@@ -2587,7 +2618,7 @@ export default function App() {
           }}
           aria-label="Sade Moddan Çık (Kısayol: Esc veya S)"
           title="Sade Moddan Çık (Esc / S)"
-          style={{ marginTop: 'max(12px, calc(env(safe-area-inset-top, 0px) + 8px))' }}
+          style={{ marginTop: 'var(--menzil-safe-top)' }}
           className={`fixed top-0 right-[max(12px,env(safe-area-inset-right))] sm:right-[max(24px,env(safe-area-inset-right))] z-50 flex h-9 sm:h-[38px] items-center gap-2 rounded-2xl border border-[#f5dfa9]/28 bg-[#0b130f]/68 backdrop-blur-md px-3.5 sm:px-4 text-[12.5px] font-light tracking-[0.03em] text-[#fff8ea]/92 shadow-[0_10px_32px_rgba(4,7,5,0.42)] hover:border-[#f5dfa9]/46 hover:bg-[#121c16]/82 hover:text-[#fffcf4] active:scale-[0.97] transition-[opacity,transform,background-color,border-color] duration-300 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#f6e3be]/65 ${
             zenHudVisible
               ? 'opacity-100 translate-y-0 pointer-events-auto'
@@ -2837,9 +2868,22 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-[max(24px,calc(env(safe-area-inset-bottom)+14px))] left-1/2 z-[70] -translate-x-1/2 pointer-events-none rounded-2xl border border-[#f5dfa9]/28 bg-[#0b130f]/88 px-4 py-2 text-[12px] font-light tracking-[0.02em] text-[#fff8ea]/92 backdrop-blur-md shadow-[0_12px_36px_rgba(4,7,5,0.58)] whitespace-nowrap"
+          style={{ bottom: 'var(--menzil-safe-bottom)' }}
+          className="fixed left-1/2 z-[70] -translate-x-1/2 pointer-events-none rounded-2xl border border-[#f5dfa9]/28 bg-[#0b130f]/92 px-4 py-2 text-[12px] font-light tracking-[0.02em] text-[#fff8ea]/92 backdrop-blur-md shadow-[0_12px_36px_rgba(4,7,5,0.58)] whitespace-nowrap"
         >
           Çıkmak için tekrar dokunun
+        </div>
+      )}
+
+      {/* Fallback hint when browser/WebView disallows programmatic orientation lock */}
+      {orientationToastVisible && !exitToastVisible && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{ bottom: 'var(--menzil-safe-bottom)' }}
+          className="fixed left-1/2 z-[70] -translate-x-1/2 pointer-events-none rounded-2xl border border-[#f5dfa9]/28 bg-[#0b130f]/92 px-4 py-2 text-[12px] font-light tracking-[0.02em] text-[#fff8ea]/92 backdrop-blur-md shadow-[0_12px_36px_rgba(4,7,5,0.58)] whitespace-nowrap"
+        >
+          Tam sahne için telefonu yan çevirin
         </div>
       )}
 

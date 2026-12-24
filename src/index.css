@@ -4,6 +4,47 @@
   :root {
     --font-serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
     --font-sans: "Manrope", -apple-system, BlinkMacSystemFont, sans-serif;
+    --menzil-safe-top: max(12px, calc(env(safe-area-inset-top, 0px) + 8px));
+    --menzil-safe-bottom: max(18px, calc(env(safe-area-inset-bottom, 0px) + 12px));
+  }
+
+  /* Android Capacitor WebView often reports env(safe-area-inset-*) as 0px;
+     guarantee HUD controls sit cleanly below the status bar and above 3-button nav */
+  html.menzil-native-android {
+    --menzil-safe-top: max(40px, calc(env(safe-area-inset-top, 0px) + 10px));
+    --menzil-safe-bottom: max(56px, calc(env(safe-area-inset-bottom, 0px) + 16px));
+  }
+
+  @media (orientation: landscape) {
+    html.menzil-native-android {
+      --menzil-safe-top: max(14px, calc(env(safe-area-inset-top, 0px) + 8px));
+      --menzil-safe-bottom: max(18px, calc(env(safe-area-inset-bottom, 0px) + 10px));
+    }
+  }
+
+  /* On Android/mobile WebView, CSS backdrop-filter blur over a 60 FPS full-screen Canvas
+     causes Samsung/Skia GPU stalls and blank-text rendering glitches on floating HUD panels.
+     Desktop browsers retain full glassmorphism blur. */
+  html.menzil-mobile-webview .backdrop-blur-sm,
+  html.menzil-mobile-webview .backdrop-blur-md,
+  html.menzil-mobile-webview .backdrop-blur-xl,
+  html.menzil-mobile-webview .backdrop-blur-2xl {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  html.menzil-mobile-webview .bg-\[\#0b130f\]\/58,
+  html.menzil-mobile-webview .bg-\[\#0b130f\]\/68,
+  html.menzil-mobile-webview .bg-\[\#0d1511\]\/58 {
+    background-color: rgba(11, 19, 15, 0.86) !important;
+  }
+
+  html.menzil-mobile-webview .bg-\[\#0e1511\]\/88,
+  html.menzil-mobile-webview .bg-\[\#0b130f\]\/82,
+  html.menzil-mobile-webview .bg-\[\#0d1410\]\/88,
+  html.menzil-mobile-webview .bg-\[\#0d1410\]\/64,
+  html.menzil-mobile-webview .bg-\[\#0e1511\]\/64 {
+    background-color: rgba(13, 21, 17, 0.95) !important;
   }
 
   html,
@@ -55,7 +96,7 @@
 }
 
 .safe-bottom {
-  padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+  padding-bottom: var(--menzil-safe-bottom);
 }
 
 /* Hairline translucent gold slider for sound mixer */
@@ -118,94 +159,117 @@
   background: rgba(245, 226, 188, 0.38);
 }
 
-/* Slow, soothing, eye-friendly organic flicker for lit minimalist SVG torches */
+/* Calm, continuous, flicker-free low-frequency opacity breathing for minimalist SVG torches */
 @keyframes menzilTorchFlameOuter {
   0%,
   100% {
-    transform: scale(1, 1) rotate(0deg);
-    opacity: 0.94;
+    opacity: 0.92;
   }
-  22% {
-    transform: scale(0.96, 1.05) rotate(-1.6deg);
+  45% {
     opacity: 1;
   }
-  48% {
-    transform: scale(1.03, 0.97) rotate(1.3deg);
-    opacity: 0.9;
-  }
-  74% {
-    transform: scale(0.98, 1.04) rotate(-0.9deg);
-    opacity: 0.98;
+  78% {
+    opacity: 0.88;
   }
 }
 
 @keyframes menzilTorchFlameCore {
   0%,
   100% {
-    transform: scale(1, 1);
-    opacity: 0.92;
+    opacity: 0.9;
   }
-  35% {
-    transform: scale(0.94, 1.07);
+  50% {
     opacity: 1;
-  }
-  68% {
-    transform: scale(1.04, 0.95);
-    opacity: 0.88;
   }
 }
 
 @keyframes menzilTorchGlowBreath {
   0%,
   100% {
-    transform: scale(1);
-    opacity: 0.62;
+    opacity: 0.66;
   }
-  42% {
-    transform: scale(1.1);
-    opacity: 0.82;
-  }
-  78% {
-    transform: scale(0.95);
-    opacity: 0.56;
+  48% {
+    opacity: 0.9;
   }
 }
 
 .menzil-torch-outer {
-  transform-origin: 12px 13px;
-  animation: menzilTorchFlameOuter 3.6s ease-in-out infinite;
-  will-change: transform, opacity;
+  animation: menzilTorchFlameOuter 4.8s ease-in-out infinite;
 }
 
 .menzil-torch-core {
-  transform-origin: 12px 12.6px;
-  animation: menzilTorchFlameCore 2.9s ease-in-out infinite;
-  will-change: transform, opacity;
+  animation: menzilTorchFlameCore 4.0s ease-in-out infinite;
 }
 
 .menzil-torch-glow {
-  transform-origin: 12px 8.5px;
-  animation: menzilTorchGlowBreath 4.2s ease-in-out infinite;
-  will-change: transform, opacity;
+  animation: menzilTorchGlowBreath 5.4s ease-in-out infinite;
 }
 
 @keyframes menzilTorchIgnite {
   0% {
-    transform: scale(0.86);
-    filter: drop-shadow(0 0 0px rgba(246, 198, 108, 0));
+    transform: scale(0.88);
+    opacity: 0.65;
   }
-  42% {
-    transform: scale(1.16);
-    filter: drop-shadow(0 0 11px rgba(255, 212, 128, 0.92));
+  45% {
+    transform: scale(1.12);
+    opacity: 1;
   }
   100% {
     transform: scale(1);
-    filter: drop-shadow(0 0 4px rgba(246, 198, 108, 0.35));
+    opacity: 1;
   }
 }
 
 .menzil-torch-ignite {
-  animation: menzilTorchIgnite 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: menzilTorchIgnite 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Mobile / Android APK flicker-free fixed-size radial glow & canopy low-frequency opacity animations */
+@keyframes menzilFireGlowMobile {
+  0%,
+  100% {
+    opacity: calc(var(--glow-base, 0.36) * var(--fire-boost, 1) * 0.86);
+  }
+  50% {
+    opacity: calc(var(--glow-base, 0.36) * var(--fire-boost, 1) * 1.0);
+  }
+}
+
+@keyframes menzilLampMobileBreath {
+  0%,
+  100% {
+    opacity: 0.86;
+  }
+  50% {
+    opacity: 0.98;
+  }
+}
+
+@keyframes menzilCanopyMobileBreath {
+  0%,
+  100% {
+    opacity: 0.78;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.menzil-fire-glow-mobile {
+  transform: translate3d(-50%, -50%, 0);
+  backface-visibility: hidden;
+  animation: menzilFireGlowMobile 5.6s ease-in-out infinite;
+}
+
+.menzil-lamp-mobile-breath {
+  transform: translate3d(-50%, 0, 0);
+  backface-visibility: hidden;
+  animation: menzilLampMobileBreath 4.6s ease-in-out infinite;
+}
+
+.menzil-canopy-mobile-breath {
+  backface-visibility: hidden;
+  animation: menzilCanopyMobileBreath 9.5s ease-in-out infinite;
 }
 
 /* ==========================================================================
@@ -481,78 +545,65 @@
 .menzil-fire-glow-a {
   transform: translate(-50%, -50%);
   animation: menzilFireGlowBreathA 3.8s ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 .menzil-fire-glow-b {
   transform: translate(-50%, -50%);
   animation: menzilFireGlowBreathB 5.4s ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 .menzil-hearth-soft-wash {
   transform: translate3d(-50%, -50%, 0);
   animation: menzilHearthSoftWash var(--wash-dur, 7.2s) ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 .menzil-rare-ember {
   animation: menzilRareEmberRise var(--ember-dur, 12.8s) cubic-bezier(0.24, 0.62, 0.36, 1) infinite;
-  will-change: transform, opacity;
 }
 
 .menzil-dust-mote-a {
   animation: menzilDustMoteA 17s ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 .menzil-dust-mote-b {
   animation: menzilDustMoteB 20s ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 .menzil-dust-mote-c {
   animation: menzilDustMoteC 18.5s ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 .menzil-canopy-dapple-a {
   transform: translate3d(-50%, -50%, 0);
   animation: menzilCanopyDappleA 14.5s ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 .menzil-canopy-dapple-b {
   transform: translate3d(-50%, -50%, 0);
   animation: menzilCanopyDappleB 19.2s ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 .menzil-valley-haze {
   transform: translate3d(-50%, -50%, 0);
   animation: menzilValleyHazeBreath 24s ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 .menzil-lamp-outer {
   transform: translateX(-50%);
   transform-origin: 50% 92%;
   animation: menzilLampFlameOuter 2.75s ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 .menzil-lamp-mid {
   transform: translateX(-50%);
   transform-origin: 50% 90%;
   animation: menzilLampFlameMid 2.2s ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 .menzil-lamp-core {
   transform: translateX(-50%);
   transform-origin: 50% 88%;
   animation: menzilLampFlameCore 1.85s ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 /* ==========================================================================
@@ -620,12 +671,10 @@
 
 .menzil-horizon-sun-breath {
   animation: menzilHorizonSunBreath 11.5s ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 .menzil-seher-horizon-drift {
   animation: menzilHorizonHazeDrift 26s ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 /* ==========================================================================
@@ -668,17 +717,14 @@
 
 .menzil-ui-breath {
   animation: menzilUiBreath 5.0s cubic-bezier(0.37, 0, 0.63, 1) infinite;
-  will-change: opacity;
 }
 
 .menzil-dot-breath {
   animation: menzilDotBreath 4.8s cubic-bezier(0.37, 0, 0.63, 1) infinite;
-  will-change: transform, opacity;
 }
 
 .menzil-scene-dissolve-veil {
   animation: menzilSceneDissolveVeil 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  will-change: opacity;
 }
 
 @keyframes menzilPopoverIn {
@@ -704,6 +750,9 @@
   .menzil-torch-glow,
   .menzil-fire-glow-a,
   .menzil-fire-glow-b,
+  .menzil-fire-glow-mobile,
+  .menzil-lamp-mobile-breath,
+  .menzil-canopy-mobile-breath,
   .menzil-hearth-soft-wash,
   .menzil-rare-ember,
   .menzil-dust-mote-a,

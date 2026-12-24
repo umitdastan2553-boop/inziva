@@ -151,7 +151,11 @@ export function DefterModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#040806]/58 backdrop-blur-sm pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:pt-[max(1.25rem,env(safe-area-inset-top))] sm:pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pl-[max(1.25rem,env(safe-area-inset-left))] sm:pr-[max(1.25rem,env(safe-area-inset-right))]"
+      style={{
+        paddingTop: 'var(--menzil-safe-top)',
+        paddingBottom: 'var(--menzil-safe-bottom)',
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#040806]/64 backdrop-blur-sm pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:pl-[max(1.25rem,env(safe-area-inset-left))] sm:pr-[max(1.25rem,env(safe-area-inset-right))]"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -159,7 +163,10 @@ export function DefterModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex w-full max-w-[560px] max-h-[min(88dvh,calc(100dvh-max(1.5rem,env(safe-area-inset-top)+env(safe-area-inset-bottom)+1rem)))] flex-col overflow-hidden rounded-2xl border border-[#f2dca9]/22 bg-[#0d1410]/88 backdrop-blur-2xl shadow-[0_24px_70px_rgba(2,5,4,0.68)]"
+        style={{
+          maxHeight: 'min(88dvh, calc(100dvh - var(--menzil-safe-top) - var(--menzil-safe-bottom) - 12px))',
+        }}
+        className="flex w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-[#f2dca9]/22 bg-[#0d1410]/88 backdrop-blur-2xl shadow-[0_24px_70px_rgba(2,5,4,0.68)]"
       >
         {/* Notebook Header */}
         <div className="flex items-center justify-between gap-2 border-b border-[#f2dca9]/14 px-4 py-3.5 sm:px-5">

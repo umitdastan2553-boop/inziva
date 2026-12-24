@@ -226,9 +226,63 @@ const LiveTimerProgressBar = memo(function LiveTimerProgressBar({
         }`}
         style={{
           transform: `scaleX(${initialProg.toFixed(4)})`,
-          willChange: 'transform',
+          backfaceVisibility: 'hidden',
         }}
       />
+    </div>
+  );
+});
+
+/**
+ * Memoized task torch strip completely decoupled from timer ticks and unrelated HUD updates.
+ * Guarantees torches keep stable keys and smooth, uninterrupted flame breathing on Android WebView.
+ */
+const TaskTorchStrip = memo(function TaskTorchStrip({
+  taskId,
+  slotCount,
+  completedToday,
+  overflowCount = 0,
+  justLitIndex = null,
+  size,
+  ariaLabel,
+  className,
+}: {
+  taskId: string;
+  slotCount: number;
+  completedToday: number;
+  overflowCount?: number;
+  justLitIndex?: number | null;
+  size: 'xs' | 'sm' | 'md';
+  ariaLabel: string;
+  className: string;
+}) {
+  return (
+    <div
+      role="img"
+      aria-label={ariaLabel}
+      title={ariaLabel}
+      className={className}
+      style={{ backfaceVisibility: 'hidden', transform: 'translateZ(0)' }}
+    >
+      {Array.from({ length: slotCount }).map((_, idx) => {
+        const lit = idx < completedToday;
+        const isNewlyLit = justLitIndex === idx;
+        return (
+          <span
+            key={`${taskId}-torch-${idx}`}
+            className={`inline-flex items-end justify-center ${
+              isNewlyLit ? 'menzil-torch-ignite' : ''
+            }`}
+          >
+            <MinimalTorchIcon lit={lit} size={size} staggerIndex={idx} />
+          </span>
+        );
+      })}
+      {overflowCount > 0 && (
+        <span className="ml-0.5 text-[9.5px] font-light tabular-nums text-[#ebd9ba]/58 leading-none">
+          +{overflowCount}
+        </span>
+      )}
     </div>
   );
 });
@@ -524,7 +578,8 @@ export const TimerSidebar = memo(function TimerSidebar({
       <div
         aria-label="Sade mod zamanlayıcı"
         aria-hidden={!zenMode}
-        className={`fixed left-[max(14px,env(safe-area-inset-left))] sm:left-[max(18px,env(safe-area-inset-left))] bottom-[max(18px,calc(env(safe-area-inset-bottom)+12px))] z-20 pointer-events-none select-none transition-opacity duration-300 ${
+        style={{ bottom: 'var(--menzil-safe-bottom)' }}
+        className={`fixed left-[max(14px,env(safe-area-inset-left))] sm:left-[max(18px,env(safe-area-inset-left))] z-20 pointer-events-none select-none transition-opacity duration-300 ${
           zenMode ? 'opacity-100' : 'opacity-0'
         }`}
       >
@@ -598,8 +653,12 @@ export const TimerSidebar = memo(function TimerSidebar({
       {!sidebarOpen && (
         <div
           aria-hidden={zenMode}
-          style={{ contain: 'layout style', transform: 'translateZ(0)' }}
-          className={`fixed left-[max(10px,env(safe-area-inset-left))] bottom-[max(18px,calc(env(safe-area-inset-bottom)+12px))] z-20 flex max-w-[calc(100vw-20px-env(safe-area-inset-left)-env(safe-area-inset-right))] items-center gap-1.5 rounded-2xl border border-[#f5e6cc]/16 bg-[#0b130f]/58 backdrop-blur-md px-2.5 py-1.5 shadow-[0_8px_24px_rgba(4,8,6,0.34)] transition-opacity duration-300 ${
+          style={{
+            contain: 'layout style',
+            transform: 'translateZ(0)',
+            bottom: 'var(--menzil-safe-bottom)',
+          }}
+          className={`fixed left-[max(10px,env(safe-area-inset-left))] z-20 flex max-w-[calc(100vw-20px-env(safe-area-inset-left)-env(safe-area-inset-right))] items-center gap-1.5 rounded-2xl border border-[#f5e6cc]/16 bg-[#0b130f]/58 backdrop-blur-md px-2.5 py-1.5 shadow-[0_8px_24px_rgba(4,8,6,0.34)] transition-opacity duration-300 ${
             zenMode ? 'opacity-0 pointer-events-none' : dimmedClass
           }`}
         >
@@ -632,25 +691,15 @@ export const TimerSidebar = memo(function TimerSidebar({
                 <span className="mt-0.5 max-w-[108px] sm:max-w-[132px] truncate text-[9.5px] font-light text-[#f7e8ca]/82 leading-none">
                   {activeTask.name} · {activeTask.completedToday}/{activeTask.targetTorches}
                 </span>
-                <div
-                  aria-label={activeTorchSummaryLabel}
-                  title={activeTorchSummaryLabel}
+                <TaskTorchStrip
+                  taskId={activeTask.id}
+                  slotCount={collapsedVisibleTorchCount}
+                  completedToday={activeTask.completedToday}
+                  overflowCount={collapsedOverflowTorchCount}
+                  size="xs"
+                  ariaLabel={activeTorchSummaryLabel}
                   className="mt-1 flex items-end gap-1"
-                >
-                  {Array.from({ length: collapsedVisibleTorchCount }).map((_, idx) => (
-                    <MinimalTorchIcon
-                      key={`hud-torch-${activeTask.id}-${idx}`}
-                      lit={idx < activeTask.completedToday}
-                      size="xs"
-                      staggerIndex={idx}
-                    />
-                  ))}
-                  {collapsedOverflowTorchCount > 0 && (
-                    <span className="ml-0.5 text-[9.5px] font-light tabular-nums text-[#ebd9ba]/58 leading-none">
-                      +{collapsedOverflowTorchCount}
-                    </span>
-                  )}
-                </div>
+                />
               </>
             ) : (
               <span className="mt-0.5 text-[10px] font-light text-[#e8d7b9]/58 leading-none">
@@ -753,7 +802,11 @@ export const TimerSidebar = memo(function TimerSidebar({
       <aside
         aria-label="Pomodoro ve günün vazifeleri"
         aria-hidden={!sidebarOpen || zenMode}
-        className={`fixed left-[env(safe-area-inset-left)] top-[max(12px,calc(env(safe-area-inset-top)+8px))] bottom-[max(18px,calc(env(safe-area-inset-bottom)+12px))] z-[60] w-[min(292px,calc(100vw-20px-env(safe-area-inset-left)-env(safe-area-inset-right)))] sm:w-[290px] transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        style={{
+          top: 'var(--menzil-safe-top)',
+          bottom: 'var(--menzil-safe-bottom)',
+        }}
+        className={`fixed left-[env(safe-area-inset-left)] z-[60] w-[min(292px,calc(100vw-20px-env(safe-area-inset-left)-env(safe-area-inset-right)))] sm:w-[290px] transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           sidebarOpen && !zenMode
             ? 'translate-x-0 opacity-100 pointer-events-auto'
             : '-translate-x-[calc(100%+2.5rem)] opacity-0 pointer-events-none'
@@ -1312,33 +1365,20 @@ export const TimerSidebar = memo(function TimerSidebar({
                                 </div>
                               </div>
 
-                              {/* Automatic Torch Strip (lights softly on 100% focus completion; expands past target) */}
-                              <div
-                                role="img"
-                                aria-label={activeTorchSummaryLabel}
+                              {/* Automatic Torch Strip (isolated React.memo; never resets on timer tick) */}
+                              <TaskTorchStrip
+                                taskId={activeTask.id}
+                                slotCount={activeTaskSlots}
+                                completedToday={activeTask.completedToday}
+                                justLitIndex={
+                                  justLitTorch?.taskId === activeTask.id
+                                    ? justLitTorch.index
+                                    : null
+                                }
+                                size="md"
+                                ariaLabel={activeTorchSummaryLabel}
                                 className="flex flex-wrap items-end gap-1.5 pt-0.5"
-                              >
-                                {Array.from({ length: activeTaskSlots }).map((_, idx) => {
-                                  const lit = idx < activeTask.completedToday;
-                                  const isNewlyLit =
-                                    justLitTorch?.taskId === activeTask.id &&
-                                    justLitTorch?.index === idx;
-                                  return (
-                                    <span
-                                      key={`${activeTask.id}-torch-${idx}`}
-                                      className={`inline-flex items-end justify-center ${
-                                        isNewlyLit ? 'menzil-torch-ignite' : ''
-                                      }`}
-                                    >
-                                      <MinimalTorchIcon
-                                        lit={lit}
-                                        size="md"
-                                        staggerIndex={idx}
-                                      />
-                                    </span>
-                                  );
-                                })}
-                              </div>
+                              />
                             </div>
                           )}
                         </div>

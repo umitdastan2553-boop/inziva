@@ -20,7 +20,11 @@ import {
   FirstPersonCaveReadingController,
   renderFirstPersonCaveScene,
 } from './firstPersonOutdoorRenderer';
-import { FirstPersonRahleController } from './firstPersonRahleRenderer';
+import {
+  DERGAH_1P_PAN_OVERSCAN,
+  FirstPersonRahleController,
+} from './firstPersonRahleRenderer';
+import { isMobileOrNativePlatform } from '../utils/nativeBridge';
 import { drawApproachingDergah } from './horizonSilhouettes';
 import { areSceneImagesReady, getCachedImage, getSceneViewImageUrls } from './imageCache';
 import { drawRoadsideRestScene } from './restSceneRenderer';
@@ -29,7 +33,7 @@ import { renderSanctuaryScene } from './sanctuaryRenderer';
 import {
   computePanoramicPanLimits,
   PanoramicPanLimits,
-  resolveDesertFocalPoint,
+  resolveVenueFocalPoint,
 } from './sceneStageMath';
 import { getProceduralAssets, ProceduralAssets } from './textures';
 import { drawParallaxTree, ParallaxTree, TreeSpecies } from './treeRenderer';
@@ -434,7 +438,9 @@ export class SteppeCanvasEngine {
     callbacks: SceneCallbacks = {}
   ) {
     this.canvas = canvas;
-    const context = canvas.getContext('2d', { alpha: false, desynchronized: true });
+    // Do NOT pass `desynchronized: true` — on Android WebView it breaks compositor frame sync
+    // with overlapping fixed HUD panels and causes text/popovers to blank out.
+    const context = canvas.getContext('2d', { alpha: false });
     if (!context) {
       throw new Error('HTML5 Canvas 2D context unavailable');
     }
@@ -1076,8 +1082,16 @@ export class SteppeCanvasEngine {
     this.weather = next.weather;
   }
 
+  private isPanEnabledForActiveView(): boolean {
+    if (this.displayedView === 'walking' || this.isSleeping) return false;
+    // Dergâh 1. Şahıs keeps panoramic look active on BOTH desktop PC and mobile/APK
+    if (this.displayedView === 'dergah_first_person') return true;
+    // All other venues (Çöl, Mağara, Ağaç Gölgesi, Dergâh 3P) pan ONLY on Android APK / narrow touch mobile
+    return isMobileOrNativePlatform();
+  }
+
   private getActivePanLimits(): PanoramicPanLimits {
-    if (this.displayedView === 'walking') {
+    if (!this.isPanEnabledForActiveView()) {
       return {
         minPanPx: 0,
         maxPanPx: 0,
@@ -1092,10 +1106,9 @@ export class SteppeCanvasEngine {
     const bgImg = urls.length > 0 ? getCachedImage(urls[0]) : null;
     const natW = bgImg?.naturalWidth || 16;
     const natH = bgImg?.naturalHeight || 9;
-    const focal =
-      this.displayedView === 'col_inzivasi'
-        ? resolveDesertFocalPoint(this.width, this.height, natW, natH)
-        : { focalX: 0.5, focalY: 0.5 };
+    const focal = resolveVenueFocalPoint(this.displayedView, this.width, this.height, natW, natH);
+    const overscan =
+      this.displayedView === 'dergah_first_person' ? DERGAH_1P_PAN_OVERSCAN : 1;
 
     return computePanoramicPanLimits(
       this.width,
@@ -1103,24 +1116,25 @@ export class SteppeCanvasEngine {
       natW,
       natH,
       focal.focalX,
-      focal.focalY
+      focal.focalY,
+      overscan
     );
   }
 
   public canPanScene(): boolean {
-    if (this.displayedView === 'walking' || this.isSleeping) return false;
+    if (!this.isPanEnabledForActiveView()) return false;
     return this.getActivePanLimits().spanPx > 2;
   }
 
   public beginScenePan(): void {
-    if (this.displayedView === 'walking' || this.isSleeping) return;
+    if (!this.isPanEnabledForActiveView()) return;
     this.scenePanDragging = true;
     this.scenePanRecentering = false;
     this.scenePanVelPx = 0;
   }
 
   public panSceneByPixels(dx: number, dy: number, dtSec = 0.016): void {
-    if (this.displayedView === 'walking' || this.isSleeping) return;
+    if (!this.isPanEnabledForActiveView()) return;
     const limits = this.getActivePanLimits();
     if (limits.spanPx <= 1) {
       if (this.displayedView === 'dergah_first_person') {
@@ -1177,7 +1191,8 @@ export class SteppeCanvasEngine {
     const cssW = Math.max(1, rect.width || window.innerWidth);
     const cssH = Math.max(1, rect.height || window.innerHeight);
 
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const maxDpr = isMobileOrNativePlatform() ? 1.5 : 2;
+    this.dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     this.width = cssW;
     this.height = cssH;
 

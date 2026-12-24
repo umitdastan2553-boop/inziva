@@ -806,7 +806,7 @@ export const DesertStoneSandCover = memo(function DesertStoneSandCover({
       <div
         ref={stageRef}
         className="absolute top-0 left-0 overflow-visible will-change-transform"
-        style={{ opacity: 0, visibility: 'hidden' }}
+        style={{ opacity: 0, visibility: 'hidden', backfaceVisibility: 'hidden' }}
       >
         {/* Physically coupled, dry-matte photo-sampled desert sand locked pixel-for-pixel to the white rock */}
         <canvas
@@ -822,6 +822,8 @@ export const DesertStoneSandCover = memo(function DesertStoneSandCover({
             height: `${DESERT_ROCK_SAND_BOUNDS.heightPct}%`,
             zIndex: DESERT_ROCK_SAND_BOUNDS.zIndex,
             filter: 'var(--sand-filter, none)',
+            backfaceVisibility: 'hidden',
+            transform: 'translateZ(0)',
           }}
         />
 
@@ -838,6 +840,8 @@ export const DesertStoneSandCover = memo(function DesertStoneSandCover({
             height: '17.5%',
             zIndex: DESERT_ROCK_SAND_BOUNDS.zIndex + 1,
             filter: 'var(--sand-particle-filter, none)',
+            backfaceVisibility: 'hidden',
+            transform: 'translateZ(0)',
           }}
         />
       </div>

@@ -329,23 +329,22 @@ interface FireAtmosphereProps {
   sittingVenue: SittingVenue;
   cameraViewMode: CameraViewMode;
   stageRef: RefObject<HTMLDivElement | null>;
+  isMobileOptimized?: boolean;
 }
 
 /**
- * Per-venue photo-integrated cinematic light & atmosphere layer (GPU-only transform/opacity, pointer-events: none):
- * - Dergâh: Organic hearth amber light breathing (`screen` + `soft-light`), 12 ultra-subtle soft-blurred warm dust motes
- *   drifting aimlessly inside hearth-lit air, and a soft warm-umber cinematic edge vignette.
- * - Mağara: Cohesive flame/kandil flicker dancing over stone walls, manuscript & 1st-person hands (`screen` + `soft-light`),
- *   at most 3 very rare soft-blurred warm embers near the campfire, and subtle cool-stone vs. warm-fire depth framing.
- * - Ağaç Gölgesi: Slow wind-shifting dappled sunlight filtering gently through the upper-left tree canopy (`soft-light`),
- *   delicate warm daylight valley horizon air haze (`screen`, fading naturally at night), and grounded clay oil-lamp flame.
- * - Zero synthetic snow, rain, falling leaves, pollen dots, fireflies, or sharp particles.
+ * Per-venue photo-integrated cinematic light & atmosphere layer (pointer-events: none):
+ * - Desktop: Soft screen/soft-light ambient glow washes, dust motes, and living canopy motion.
+ * - Android APK / Mobile (`isMobileOptimized`): Strips `mix-blend-mode` and CSS `filter: blur()`
+ *   that trigger Skia tile flickering in Android WebView, using clean fixed-size `radial-gradient`
+ *   layers with low-frequency `opacity` breathing and GPU `backface-visibility: hidden` isolation.
  */
 export const FireAtmosphere = memo(function FireAtmosphere({
   focusStyle,
   sittingVenue,
   cameraViewMode,
   stageRef,
+  isMobileOptimized = false,
 }: FireAtmosphereProps) {
   const sceneKey = resolveFireSceneKey(focusStyle, sittingVenue, cameraViewMode);
   const sources = sceneKey ? SCENE_FIRE_SOURCES[sceneKey] : [];
@@ -364,26 +363,28 @@ export const FireAtmosphere = memo(function FireAtmosphere({
       <div
         ref={stageRef}
         className="absolute top-0 left-0 overflow-visible will-change-transform opacity-0 invisible"
+        style={{ backfaceVisibility: 'hidden' }}
       >
-        {/* A. Per-venue soft-light bounce washes (hearth walls, cave vault, 1st-person book & hands) */}
-        {softBounces.map((wash) => (
-          <div
-            key={wash.id}
-            className="menzil-hearth-soft-wash absolute pointer-events-none"
-            style={{
-              left: `${(wash.x * 100).toFixed(3)}%`,
-              top: `${(wash.y * 100).toFixed(3)}%`,
-              width: `calc(var(--fire-h) * ${wash.widthScale})`,
-              height: `calc(var(--fire-h) * ${wash.heightScale})`,
-              mixBlendMode: 'soft-light',
-              background: wash.gradient,
-              ['--wash-base' as string]: wash.baseOpacity.toFixed(3),
-              ['--wash-dur' as string]: `${wash.durationSec}s`,
-            }}
-          />
-        ))}
+        {/* A. Per-venue soft-light bounce washes (omitted on mobile where normal radial glow handles warmth smoothly) */}
+        {!isMobileOptimized &&
+          softBounces.map((wash) => (
+            <div
+              key={wash.id}
+              className="menzil-hearth-soft-wash absolute pointer-events-none"
+              style={{
+                left: `${(wash.x * 100).toFixed(3)}%`,
+                top: `${(wash.y * 100).toFixed(3)}%`,
+                width: `calc(var(--fire-h) * ${wash.widthScale})`,
+                height: `calc(var(--fire-h) * ${wash.heightScale})`,
+                mixBlendMode: 'soft-light',
+                background: wash.gradient,
+                ['--wash-base' as string]: wash.baseOpacity.toFixed(3),
+                ['--wash-dur' as string]: `${wash.durationSec}s`,
+              }}
+            />
+          ))}
 
-        {/* B. Photo-anchored fire / kandil screen glows (+ rare soft embers for Mağara campfire only) */}
+        {/* B. Photo-anchored fire / kandil glows (+ rare soft embers for Mağara campfire only) */}
         {sources.map((src) => {
           const rareEmbers =
             src.hasPhotoFire && src.rareEmberCount > 0
@@ -404,15 +405,21 @@ export const FireAtmosphere = memo(function FireAtmosphere({
               className="absolute overflow-visible"
               style={anchorStyle}
             >
-              {/* 1. Broad, edgeless ambient screen-blended light wash */}
+              {/* 1. Broad, edgeless ambient warm light wash */}
               <div
-                className="menzil-fire-glow-b absolute top-0 left-0 rounded-full pointer-events-none"
+                className={`${
+                  isMobileOptimized ? 'menzil-fire-glow-mobile' : 'menzil-fire-glow-b'
+                } absolute top-0 left-0 rounded-full pointer-events-none`}
                 style={{
                   width: ambientSize,
                   height: ambientSize,
-                  mixBlendMode: 'screen',
-                  ['--glow-base' as string]: (src.glowStrength * 0.42).toFixed(3),
-                  opacity: `calc(${(src.glowStrength * 0.42).toFixed(3)} * var(--fire-boost, 1))`,
+                  ...(isMobileOptimized ? {} : { mixBlendMode: 'screen' as const }),
+                  ['--glow-base' as string]: (
+                    src.glowStrength * (isMobileOptimized ? 0.28 : 0.42)
+                  ).toFixed(3),
+                  opacity: `calc(${(
+                    src.glowStrength * (isMobileOptimized ? 0.28 : 0.42)
+                  ).toFixed(3)} * var(--fire-boost, 1))`,
                   background:
                     'radial-gradient(circle, rgba(255, 176, 74, 0.46) 0%, rgba(235, 118, 34, 0.20) 28%, rgba(176, 66, 14, 0.05) 56%, rgba(120, 38, 6, 0) 76%, rgba(0, 0, 0, 0) 100%)',
                 }}
@@ -420,20 +427,28 @@ export const FireAtmosphere = memo(function FireAtmosphere({
 
               {/* 2. Inner focal warm light breath */}
               <div
-                className="menzil-fire-glow-a absolute top-0 left-0 rounded-full pointer-events-none"
+                className={`${
+                  isMobileOptimized ? 'menzil-fire-glow-mobile' : 'menzil-fire-glow-a'
+                } absolute top-0 left-0 rounded-full pointer-events-none`}
                 style={{
                   width: innerSize,
                   height: innerSize,
-                  mixBlendMode: 'screen',
-                  ['--glow-base' as string]: (src.glowStrength * 0.6).toFixed(3),
-                  opacity: `calc(${(src.glowStrength * 0.6).toFixed(3)} * var(--fire-boost, 1))`,
+                  ...(isMobileOptimized
+                    ? { animationDelay: '-2.1s' }
+                    : { mixBlendMode: 'screen' as const }),
+                  ['--glow-base' as string]: (
+                    src.glowStrength * (isMobileOptimized ? 0.42 : 0.6)
+                  ).toFixed(3),
+                  opacity: `calc(${(
+                    src.glowStrength * (isMobileOptimized ? 0.42 : 0.6)
+                  ).toFixed(3)} * var(--fire-boost, 1))`,
                   background: src.isLargeFire
                     ? 'radial-gradient(circle, rgba(255, 224, 140, 0.54) 0%, rgba(255, 158, 56, 0.28) 32%, rgba(218, 86, 20, 0.08) 60%, rgba(160, 46, 8, 0) 80%, rgba(0, 0, 0, 0) 100%)'
                     : 'radial-gradient(circle, rgba(255, 232, 164, 0.52) 0%, rgba(252, 166, 64, 0.25) 34%, rgba(212, 92, 22, 0.07) 62%, rgba(140, 44, 8, 0) 82%, rgba(0, 0, 0, 0) 100%)',
                 }}
               />
 
-              {/* 3. Very rare, low-opacity soft-blurred embers — STRICTLY Mağara campfire (max 3) */}
+              {/* 3. Very rare, low-opacity soft embers — STRICTLY Mağara campfire (max 3) */}
               {rareEmbers.map((em, i) => {
                 const spread = src.emberSpread ?? 0.038;
                 const rise = src.emberRise ?? 0.135;
@@ -445,8 +460,9 @@ export const FireAtmosphere = memo(function FireAtmosphere({
                   top: offsetY,
                   width: emberSize,
                   height: emberSize,
-                  mixBlendMode: 'screen',
-                  filter: 'blur(0.85px)',
+                  ...(isMobileOptimized
+                    ? {}
+                    : { mixBlendMode: 'screen' as const, filter: 'blur(0.85px)' }),
                   animationDelay: `${em.delaySec}s`,
                   ['--ember-dur' as string]: `${em.durationSec}s`,
                   ['--ember-drift' as string]: `calc(var(--fire-h) * ${(em.driftFrac * spread * 0.55).toFixed(5)})`,
@@ -464,13 +480,14 @@ export const FireAtmosphere = memo(function FireAtmosphere({
                 );
               })}
 
-              {/* 4. Organic soft-blurred oil-lamp flame — STRICTLY when hasPhotoFire === false (Ağaç Dibi Kandili) */}
+              {/* 4. Organic oil-lamp flame — STRICTLY when hasPhotoFire === false (Ağaç Dibi Kandili) */}
               {!src.hasPhotoFire && (
                 <div
                   className="absolute left-0 bottom-0 overflow-visible pointer-events-none"
                   style={{
                     transform: 'translate3d(0, 1px, 0)',
-                    mixBlendMode: 'screen',
+                    backfaceVisibility: 'hidden',
+                    ...(isMobileOptimized ? {} : { mixBlendMode: 'screen' as const }),
                   }}
                 >
                   <div
@@ -481,22 +498,26 @@ export const FireAtmosphere = memo(function FireAtmosphere({
                       height: `calc(var(--fire-h) * ${0.0052 * (src.wickFlameScale ?? 1)})`,
                       background:
                         'radial-gradient(circle, rgba(164, 188, 255, 0.34) 0%, rgba(235, 138, 42, 0.26) 55%, rgba(0, 0, 0, 0) 100%)',
-                      filter: 'blur(0.9px)',
+                      ...(isMobileOptimized ? {} : { filter: 'blur(0.9px)' }),
                     }}
                   />
                   <div
-                    className="menzil-lamp-outer absolute left-0 bottom-0"
+                    className={`${
+                      isMobileOptimized ? 'menzil-lamp-mobile-breath' : 'menzil-lamp-outer'
+                    } absolute left-0 bottom-0`}
                     style={{
                       width: `calc(var(--fire-h) * ${0.0145 * (src.wickFlameScale ?? 1)})`,
                       height: `calc(var(--fire-h) * ${0.0255 * (src.wickFlameScale ?? 1)})`,
                       borderRadius: '52% 48% 50% 50% / 68% 66% 34% 32%',
                       background:
                         'radial-gradient(ellipse 68% 72% at 50% 66%, rgba(255, 206, 108, 0.78) 0%, rgba(248, 134, 34, 0.52) 46%, rgba(204, 68, 14, 0.16) 76%, rgba(160, 42, 6, 0) 100%)',
-                      filter: 'blur(1.8px)',
+                      ...(isMobileOptimized ? {} : { filter: 'blur(1.8px)' }),
                     }}
                   />
                   <div
-                    className="menzil-lamp-mid absolute left-0"
+                    className={`${
+                      isMobileOptimized ? 'menzil-lamp-mobile-breath' : 'menzil-lamp-mid'
+                    } absolute left-0`}
                     style={{
                       bottom: `calc(var(--fire-h) * ${0.0014 * (src.wickFlameScale ?? 1)})`,
                       width: `calc(var(--fire-h) * ${0.0092 * (src.wickFlameScale ?? 1)})`,
@@ -504,11 +525,15 @@ export const FireAtmosphere = memo(function FireAtmosphere({
                       borderRadius: '50% 50% 48% 52% / 66% 66% 34% 34%',
                       background:
                         'radial-gradient(ellipse 64% 70% at 50% 68%, rgba(255, 252, 224, 0.92) 0%, rgba(255, 208, 96, 0.76) 44%, rgba(242, 128, 28, 0.22) 80%, rgba(214, 76, 12, 0) 100%)',
-                      filter: 'blur(0.85px)',
+                      ...(isMobileOptimized
+                        ? { animationDelay: '-1.6s' }
+                        : { filter: 'blur(0.85px)' }),
                     }}
                   />
                   <div
-                    className="menzil-lamp-core absolute left-0"
+                    className={`${
+                      isMobileOptimized ? 'menzil-lamp-mobile-breath' : 'menzil-lamp-core'
+                    } absolute left-0`}
                     style={{
                       bottom: `calc(var(--fire-h) * ${0.0024 * (src.wickFlameScale ?? 1)})`,
                       width: `calc(var(--fire-h) * ${0.0046 * (src.wickFlameScale ?? 1)})`,
@@ -516,7 +541,9 @@ export const FireAtmosphere = memo(function FireAtmosphere({
                       borderRadius: '50% 50% 48% 52% / 64% 64% 36% 36%',
                       background:
                         'radial-gradient(ellipse 68% 72% at 50% 65%, rgba(255, 254, 244, 0.96) 0%, rgba(255, 236, 168, 0.82) 56%, rgba(255, 186, 74, 0) 100%)',
-                      filter: 'blur(0.45px)',
+                      ...(isMobileOptimized
+                        ? { animationDelay: '-2.9s' }
+                        : { filter: 'blur(0.45px)' }),
                     }}
                   />
                 </div>
@@ -525,20 +552,23 @@ export const FireAtmosphere = memo(function FireAtmosphere({
           );
         })}
 
-        {/* D. Ağaç Gölgesi only: Photo-locked living foliage canopy, branch-tip sway & breeze-synced komorebi (Plane 1) */}
-        {isAgac && <TreeCanopyAtmosphere />}
+        {/* D. Ağaç Gölgesi only: Photo-locked living foliage canopy (mobile-safe GPU isolation) */}
+        {isAgac && <TreeCanopyAtmosphere isMobileOptimized={isMobileOptimized} />}
       </div>
 
       {/* Static foreground floating dust/pollen & soft ambient air light halos */}
-      <div className="absolute inset-0 pointer-events-none select-none">
+      <div
+        className="absolute inset-0 pointer-events-none select-none"
+        style={{ backfaceVisibility: 'hidden', transform: 'translateZ(0)' }}
+      >
         {/* Dergâh Plane 2: Sunlit window dust motes + soft foreground ambient candle/hearth air warmth */}
         {isDergah && (
           <>
             <div
               className="absolute inset-0 pointer-events-none"
               style={{
-                mixBlendMode: 'screen',
-                opacity: 0.14,
+                ...(isMobileOptimized ? {} : { mixBlendMode: 'screen' as const }),
+                opacity: isMobileOptimized ? 0.09 : 0.14,
                 background:
                   sceneKey === 'dergah_1p'
                     ? 'radial-gradient(ellipse 46% 42% at 62% 52%, rgba(255, 206, 126, 0.42) 0%, rgba(235, 146, 58, 0.12) 48%, rgba(0, 0, 0, 0) 78%)'
@@ -561,8 +591,9 @@ export const FireAtmosphere = memo(function FireAtmosphere({
                     top: `${(m.y * 100).toFixed(2)}%`,
                     width: `${m.sizePx}px`,
                     height: `${m.sizePx}px`,
-                    filter: `blur(${m.blurPx}px)`,
-                    mixBlendMode: 'screen',
+                    ...(isMobileOptimized
+                      ? {}
+                      : { filter: `blur(${m.blurPx}px)`, mixBlendMode: 'screen' as const }),
                     animationDuration: `${m.durationSec}s`,
                     animationDelay: `${m.delaySec}s`,
                     ['--mote-peak' as string]: m.peakOpacity.toFixed(3),
@@ -581,8 +612,8 @@ export const FireAtmosphere = memo(function FireAtmosphere({
             <div
               className="absolute inset-0 pointer-events-none"
               style={{
-                mixBlendMode: 'screen',
-                opacity: 0.11,
+                ...(isMobileOptimized ? {} : { mixBlendMode: 'screen' as const }),
+                opacity: isMobileOptimized ? 0.08 : 0.11,
                 background:
                   sceneKey === 'magara_1p'
                     ? 'radial-gradient(ellipse 44% 38% at 24% 72%, rgba(255, 196, 110, 0.42) 0%, rgba(226, 128, 46, 0.12) 52%, rgba(0, 0, 0, 0) 80%)'
@@ -604,8 +635,9 @@ export const FireAtmosphere = memo(function FireAtmosphere({
                   top: `${(m.y * 100).toFixed(2)}%`,
                   width: `${m.sizePx}px`,
                   height: `${m.sizePx}px`,
-                  filter: `blur(${m.blurPx}px)`,
-                  mixBlendMode: 'screen',
+                  ...(isMobileOptimized
+                    ? {}
+                    : { filter: `blur(${m.blurPx}px)`, mixBlendMode: 'screen' as const }),
                   animationDuration: `${m.durationSec}s`,
                   animationDelay: `${m.delaySec}s`,
                   ['--mote-peak' as string]: m.peakOpacity.toFixed(3),
@@ -623,8 +655,8 @@ export const FireAtmosphere = memo(function FireAtmosphere({
             <div
               className="absolute inset-0 pointer-events-none"
               style={{
-                mixBlendMode: 'soft-light',
-                opacity: 0.12,
+                ...(isMobileOptimized ? {} : { mixBlendMode: 'soft-light' as const }),
+                opacity: isMobileOptimized ? 0.07 : 0.12,
                 background:
                   'radial-gradient(ellipse 52% 40% at 62% 28%, rgba(255, 246, 212, 0.44) 0%, rgba(244, 224, 168, 0.14) 52%, rgba(0, 0, 0, 0) 80%)',
               }}
@@ -644,8 +676,9 @@ export const FireAtmosphere = memo(function FireAtmosphere({
                   top: `${(m.y * 100).toFixed(2)}%`,
                   width: `${m.sizePx}px`,
                   height: `${m.sizePx}px`,
-                  filter: `blur(${m.blurPx}px)`,
-                  mixBlendMode: 'screen',
+                  ...(isMobileOptimized
+                    ? {}
+                    : { filter: `blur(${m.blurPx}px)`, mixBlendMode: 'screen' as const }),
                   animationDuration: `${m.durationSec}s`,
                   animationDelay: `${m.delaySec}s`,
                   ['--mote-peak' as string]: m.peakOpacity.toFixed(3),
@@ -663,8 +696,8 @@ export const FireAtmosphere = memo(function FireAtmosphere({
             <div
               className="absolute inset-0 pointer-events-none"
               style={{
-                mixBlendMode: 'screen',
-                opacity: 0.09,
+                ...(isMobileOptimized ? {} : { mixBlendMode: 'screen' as const }),
+                opacity: isMobileOptimized ? 0.06 : 0.09,
                 background:
                   'radial-gradient(ellipse 40% 34% at 34% 62%, rgba(255, 202, 120, 0.36) 0%, rgba(234, 146, 62, 0.10) 52%, rgba(0, 0, 0, 0) 80%)',
               }}
@@ -684,8 +717,9 @@ export const FireAtmosphere = memo(function FireAtmosphere({
                   top: `${(m.y * 100).toFixed(2)}%`,
                   width: `${m.sizePx}px`,
                   height: `${m.sizePx}px`,
-                  filter: `blur(${m.blurPx}px)`,
-                  mixBlendMode: 'screen',
+                  ...(isMobileOptimized
+                    ? {}
+                    : { filter: `blur(${m.blurPx}px)`, mixBlendMode: 'screen' as const }),
                   animationDuration: `${m.durationSec}s`,
                   animationDelay: `${m.delaySec}s`,
                   ['--mote-peak' as string]: m.peakOpacity.toFixed(3),

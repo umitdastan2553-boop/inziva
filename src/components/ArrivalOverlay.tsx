@@ -124,7 +124,10 @@ export function ArrivalOverlay({
       }`}
     >
       <div
-        className={`relative pointer-events-auto w-full max-w-[492px] max-h-[calc(100dvh-max(5.5rem,env(safe-area-inset-top)+env(safe-area-inset-bottom)+4.25rem))] overflow-y-auto menzil-scroll rounded-2xl border border-[#f5e6cc]/18 bg-[#0e1511]/64 backdrop-blur-xl px-5 py-4 sm:px-6 sm:py-5 shadow-[0_18px_52px_rgba(4,7,5,0.5)] text-center transition-all duration-[440ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        style={{
+          maxHeight: 'calc(100dvh - var(--menzil-safe-top) - var(--menzil-safe-bottom) - 24px)',
+        }}
+        className={`relative pointer-events-auto w-full max-w-[492px] overflow-y-auto menzil-scroll rounded-2xl border border-[#f5e6cc]/18 bg-[#0e1511]/64 backdrop-blur-xl px-5 py-4 sm:px-6 sm:py-5 shadow-[0_18px_52px_rgba(4,7,5,0.5)] text-center transition-all duration-[440ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
           visible
             ? 'opacity-100 translate-y-0 scale-100'
             : 'opacity-0 translate-y-2 scale-[0.985] pointer-events-none'

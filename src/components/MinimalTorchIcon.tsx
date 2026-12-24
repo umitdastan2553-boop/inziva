@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { memo, useId } from 'react';
 
 interface MinimalTorchIconProps {
   lit: boolean;
@@ -14,11 +14,12 @@ const SIZE_MAP = {
 };
 
 /**
- * Minimalist custom SVG torch with fine dark-wood / antique-bronze handle.
+ * Memoized minimalist custom SVG torch with fine dark-wood / antique-bronze handle.
  * - Unlit: quiet, matte low-opacity silhouette with no flame.
- * - Lit: multi-layered warm amber-gold SVG flame with soft halo and slow natural CSS flicker.
+ * - Lit: warm amber-gold SVG flame with fixed-size radial halo and calm low-frequency
+ *   opacity breathing (zero mix-blend-mode, zero CSS filter, zero inner will-change).
  */
-export function MinimalTorchIcon({
+export const MinimalTorchIcon = memo(function MinimalTorchIcon({
   lit,
   size = 'md',
   staggerIndex = 0,
@@ -27,11 +28,11 @@ export function MinimalTorchIcon({
   const uid = useId().replace(/:/g, '');
   const { w, h } = SIZE_MAP[size];
 
-  // Organic phase offset so multiple lit torches never flicker in mechanical lockstep
-  const delaySec = -((staggerIndex * 0.73) % 3.6);
+  // Organic phase offset so multiple lit torches breathe calmly out of phase
+  const delaySec = -((staggerIndex * 0.95) % 4.8);
   const outerStyle = { animationDelay: `${delaySec.toFixed(2)}s` };
-  const coreStyle = { animationDelay: `${(delaySec - 0.45).toFixed(2)}s` };
-  const glowStyle = { animationDelay: `${(delaySec - 0.9).toFixed(2)}s` };
+  const coreStyle = { animationDelay: `${(delaySec - 0.6).toFixed(2)}s` };
+  const glowStyle = { animationDelay: `${(delaySec - 1.1).toFixed(2)}s` };
 
   const glowId = `torch-glow-${uid}`;
   const outerFlameId = `torch-outer-${uid}`;
@@ -47,6 +48,7 @@ export function MinimalTorchIcon({
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
+      style={{ backfaceVisibility: 'hidden', transform: 'translateZ(0)' }}
       className={`shrink-0 overflow-visible transition-opacity duration-300 ${
         lit ? 'opacity-100' : 'opacity-45 group-hover/torch:opacity-75'
       } ${className}`}
@@ -194,4 +196,4 @@ export function MinimalTorchIcon({
       />
     </svg>
   );
-}
+});

@@ -448,6 +448,24 @@ export function computeJournalStats(sessions: CompletedSessionRecord[]): Journal
 // ============================================================================
 function triggerBlobDownload(blob: Blob, filename: string): void {
   try {
+    // On Capacitor Android WebView, `<a download>` is often ignored unless native Share sheet is used
+    const isNative = Boolean(
+      typeof window !== 'undefined' &&
+        (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor
+          ?.isNativePlatform?.()
+    );
+    if (isNative && typeof File !== 'undefined' && typeof navigator !== 'undefined' && navigator.share) {
+      const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
+      const canShareFiles =
+        typeof navigator.canShare === 'function' ? navigator.canShare({ files: [file] }) : false;
+      if (canShareFiles) {
+        void navigator.share({ title: filename, files: [file] }).catch(() => {
+          // User cancelled share sheet — do not throw
+        });
+        return;
+      }
+    }
+
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
