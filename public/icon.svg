@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="İnziva">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="54%" r="48%">
+      <stop offset="0%" stop-color="#2A1D12" />
+      <stop offset="52%" stop-color="#19130D" />
+      <stop offset="100%" stop-color="#120E0A" />
+    </radialGradient>
+    <radialGradient id="flameAura" cx="50%" cy="52%" r="50%">
+      <stop offset="0%" stop-color="#F3D5A5" stop-opacity="0.34" />
+      <stop offset="45%" stop-color="#D9A760" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#D9A760" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="archGold" x1="50%" y1="12%" x2="50%" y2="88%">
+      <stop offset="0%" stop-color="#F3D5A5" />
+      <stop offset="52%" stop-color="#D9A760" />
+      <stop offset="100%" stop-color="#9E733B" />
+    </linearGradient>
+    <linearGradient id="flameBody" x1="50%" y1="100%" x2="50%" y2="0%">
+      <stop offset="0%" stop-color="#C88E42" />
+      <stop offset="46%" stop-color="#E5B66E" />
+      <stop offset="100%" stop-color="#F7E0B8" />
+    </linearGradient>
+  </defs>
+
+  <!-- Deep warm dark wood / obsidian canvas -->
+  <rect width="512" height="512" rx="112" fill="#120E0A" />
+  <rect width="512" height="512" rx="112" fill="url(#bgGlow)" />
+
+  <!-- Subtle warm inner halo behind kandil flame -->
+  <circle cx="256" cy="272" r="144" fill="url(#flameAura)" />
+
+  <!-- Slender classical Dergah pointed arch (mihrab / kemer) -->
+  <path
+    d="M148 394 V252 C148 182 192 128 256 96 C320 128 364 182 364 252 V394"
+    fill="none"
+    stroke="url(#archGold)"
+    stroke-width="14"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- Delicate baseline threshold under the arch -->
+  <line
+    x1="128"
+    y1="394"
+    x2="384"
+    y2="394"
+    stroke="url(#archGold)"
+    stroke-width="9"
+    stroke-linecap="round"
+    opacity="0.88"
+  />
+
+  <!-- Minimalist kandil flame centered inside the arch -->
+  <path
+    d="M256 184 C279 221 298 252 298 282 C298 309 279 330 256 330 C233 330 214 309 214 282 C214 252 233 221 256 184 Z"
+    fill="url(#flameBody)"
+  />
+
+  <!-- Soft luminous inner wick core -->
+  <path
+    d="M256 232 C267 253 276 270 276 286 C276 300 267 312 256 312 C245 312 236 300 236 286 C236 270 245 253 256 232 Z"
+    fill="#F3D5A5"
+    opacity="0.92"
+  />
+
+  <!-- Quiet curved kandil cradle beneath the flame -->
+  <path
+    d="M214 348 Q256 370 298 348"
+    fill="none"
+    stroke="#D9A760"
+    stroke-width="10"
+    stroke-linecap="round"
+    opacity="0.9"
+  />
+</svg>

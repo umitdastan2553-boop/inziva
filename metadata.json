@@ -1,0 +1,8 @@
+{
+  "name": "Menzil",
+  "description": "Bozkırda doğuya doğru yürüyüş ve gün doğumu eşliğinde dingin, sinematik odaklanma uygulaması.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

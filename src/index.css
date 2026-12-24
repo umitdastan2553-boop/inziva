@@ -1,0 +1,726 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+    --font-sans: "Manrope", -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background-color: #120E0A;
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    user-select: none;
+  }
+}
+
+@keyframes menzil-splash-breath {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(0.985);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.035);
+  }
+}
+
+.menzil-splash-glow {
+  animation: menzil-splash-breath 2.8s ease-in-out infinite;
+}
+
+.font-editorial {
+  font-family: var(--font-serif);
+}
+
+.timer-digits {
+  font-family: var(--font-serif);
+  font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: "lnum" 1, "tnum" 1;
+}
+
+.safe-bottom {
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+}
+
+/* Hairline translucent gold slider for sound mixer */
+.menzil-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 2px;
+  border-radius: 9999px;
+  background: rgba(245, 230, 204, 0.2);
+  outline: none;
+  cursor: pointer;
+}
+
+.menzil-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 9999px;
+  background: #f6e1b8;
+  border: 1px solid rgba(18, 13, 9, 0.65);
+  box-shadow: 0 0 8px rgba(246, 225, 184, 0.45);
+  transition: transform 150ms ease;
+}
+
+.menzil-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}
+
+.menzil-slider::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border-radius: 9999px;
+  background: #f6e1b8;
+  border: 1px solid rgba(18, 13, 9, 0.65);
+  box-shadow: 0 0 8px rgba(246, 225, 184, 0.45);
+  transition: transform 150ms ease;
+}
+
+/* Ultra-thin translucent scrollbar for the left control drawer */
+.menzil-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(245, 226, 188, 0.22) transparent;
+}
+
+.menzil-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+
+.menzil-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.menzil-scroll::-webkit-scrollbar-thumb {
+  background: rgba(245, 226, 188, 0.22);
+  border-radius: 9999px;
+}
+
+.menzil-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(245, 226, 188, 0.38);
+}
+
+/* Slow, soothing, eye-friendly organic flicker for lit minimalist SVG torches */
+@keyframes menzilTorchFlameOuter {
+  0%,
+  100% {
+    transform: scale(1, 1) rotate(0deg);
+    opacity: 0.94;
+  }
+  22% {
+    transform: scale(0.96, 1.05) rotate(-1.6deg);
+    opacity: 1;
+  }
+  48% {
+    transform: scale(1.03, 0.97) rotate(1.3deg);
+    opacity: 0.9;
+  }
+  74% {
+    transform: scale(0.98, 1.04) rotate(-0.9deg);
+    opacity: 0.98;
+  }
+}
+
+@keyframes menzilTorchFlameCore {
+  0%,
+  100% {
+    transform: scale(1, 1);
+    opacity: 0.92;
+  }
+  35% {
+    transform: scale(0.94, 1.07);
+    opacity: 1;
+  }
+  68% {
+    transform: scale(1.04, 0.95);
+    opacity: 0.88;
+  }
+}
+
+@keyframes menzilTorchGlowBreath {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.62;
+  }
+  42% {
+    transform: scale(1.1);
+    opacity: 0.82;
+  }
+  78% {
+    transform: scale(0.95);
+    opacity: 0.56;
+  }
+}
+
+.menzil-torch-outer {
+  transform-origin: 12px 13px;
+  animation: menzilTorchFlameOuter 3.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.menzil-torch-core {
+  transform-origin: 12px 12.6px;
+  animation: menzilTorchFlameCore 2.9s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.menzil-torch-glow {
+  transform-origin: 12px 8.5px;
+  animation: menzilTorchGlowBreath 4.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes menzilTorchIgnite {
+  0% {
+    transform: scale(0.86);
+    filter: drop-shadow(0 0 0px rgba(246, 198, 108, 0));
+  }
+  42% {
+    transform: scale(1.16);
+    filter: drop-shadow(0 0 11px rgba(255, 212, 128, 0.92));
+  }
+  100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 4px rgba(246, 198, 108, 0.35));
+  }
+}
+
+.menzil-torch-ignite {
+  animation: menzilTorchIgnite 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* ==========================================================================
+   PHOTO-REALISTIC <FireAtmosphere /> ANIMATIONS (ZERO HARD EDGES / CLIPPING)
+   ========================================================================== */
+
+/* Organic breathing glow for real photographed fire & lamps (hasPhotoFire: true) */
+@keyframes menzilFireGlowBreathA {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) scale(1, 1);
+    opacity: calc(var(--glow-base, 0.45) * var(--fire-boost, 1) * 0.78);
+  }
+  19% {
+    transform: translate(-50%, -50%) scale(1.05, 1.07);
+    opacity: calc(var(--glow-base, 0.45) * var(--fire-boost, 1) * 1.02);
+  }
+  41% {
+    transform: translate(-50%, -50%) scale(0.95, 0.96);
+    opacity: calc(var(--glow-base, 0.45) * var(--fire-boost, 1) * 0.7);
+  }
+  67% {
+    transform: translate(-50%, -50%) scale(1.04, 1.05);
+    opacity: calc(var(--glow-base, 0.45) * var(--fire-boost, 1) * 0.96);
+  }
+  84% {
+    transform: translate(-50%, -50%) scale(0.97, 0.99);
+    opacity: calc(var(--glow-base, 0.45) * var(--fire-boost, 1) * 0.82);
+  }
+}
+
+@keyframes menzilFireGlowBreathB {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: calc(var(--glow-base, 0.32) * var(--fire-boost, 1) * 0.72);
+  }
+  28% {
+    transform: translate(-50%, -50%) scale(1.08);
+    opacity: calc(var(--glow-base, 0.32) * var(--fire-boost, 1) * 1.0);
+  }
+  57% {
+    transform: translate(-50%, -50%) scale(0.94);
+    opacity: calc(var(--glow-base, 0.32) * var(--fire-boost, 1) * 0.62);
+  }
+  79% {
+    transform: translate(-50%, -50%) scale(1.04);
+    opacity: calc(var(--glow-base, 0.32) * var(--fire-boost, 1) * 0.88);
+  }
+}
+
+/* Irregular calm soft-light room/wall/hands breathing wash from hearth or kandil */
+@keyframes menzilHearthSoftWash {
+  0%,
+  100% {
+    transform: translate3d(-50%, -50%, 0) scale(1, 1);
+    opacity: calc(var(--wash-base, 0.28) * var(--fire-boost, 1) * 0.78);
+  }
+  18% {
+    transform: translate3d(-49.6%, -50.4%, 0) scale(1.03, 1.04);
+    opacity: calc(var(--wash-base, 0.28) * var(--fire-boost, 1) * 1.0);
+  }
+  37% {
+    transform: translate3d(-50.3%, -49.7%, 0) scale(0.97, 0.98);
+    opacity: calc(var(--wash-base, 0.28) * var(--fire-boost, 1) * 0.7);
+  }
+  61% {
+    transform: translate3d(-49.8%, -50.2%, 0) scale(1.02, 1.03);
+    opacity: calc(var(--wash-base, 0.28) * var(--fire-boost, 1) * 0.94);
+  }
+  82% {
+    transform: translate3d(-50.2%, -50.1%, 0) scale(0.985, 0.99);
+    opacity: calc(var(--wash-base, 0.28) * var(--fire-boost, 1) * 0.8);
+  }
+}
+
+/* Very rare, low-opacity soft-blurred ember strictly for Mağara campfire (invisible ~60% of cycle) */
+@keyframes menzilRareEmberRise {
+  0%,
+  58% {
+    transform: translate3d(0, 0, 0) scale(0.5);
+    opacity: 0;
+  }
+  66% {
+    transform: translate3d(calc(var(--ember-drift, 6px) * 0.2), calc(var(--ember-rise, -64px) * 0.16), 0) scale(0.95);
+    opacity: 0.44;
+  }
+  80% {
+    transform: translate3d(calc(var(--ember-drift, 6px) * -0.3), calc(var(--ember-rise, -64px) * 0.56), 0) scale(0.8);
+    opacity: 0.34;
+  }
+  92% {
+    transform: translate3d(calc(var(--ember-drift, 6px) * 0.45), calc(var(--ember-rise, -64px) * 0.86), 0) scale(0.55);
+    opacity: 0.14;
+  }
+  100% {
+    transform: translate3d(calc(var(--ember-drift, 6px) * 0.65), var(--ember-rise, -64px), 0) scale(0.35);
+    opacity: 0;
+  }
+}
+
+/* Aimless, ultra-slow warm dust mote floating inside Dergâh hearth-lit air (never falling like snow) */
+@keyframes menzilDustMoteA {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(0.92);
+    opacity: 0;
+  }
+  18% {
+    transform: translate3d(10px, -6px, 0) scale(1);
+    opacity: var(--mote-peak, 0.16);
+  }
+  44% {
+    transform: translate3d(18px, 4px, 0) scale(1.06);
+    opacity: calc(var(--mote-peak, 0.16) * 0.62);
+  }
+  72% {
+    transform: translate3d(6px, -11px, 0) scale(0.96);
+    opacity: calc(var(--mote-peak, 0.16) * 0.92);
+  }
+  92% {
+    transform: translate3d(-4px, -5px, 0) scale(0.9);
+    opacity: 0;
+  }
+}
+
+@keyframes menzilDustMoteB {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(0.9);
+    opacity: 0;
+  }
+  22% {
+    transform: translate3d(-12px, -5px, 0) scale(1.04);
+    opacity: calc(var(--mote-peak, 0.15) * 0.88);
+  }
+  52% {
+    transform: translate3d(-5px, -13px, 0) scale(0.98);
+    opacity: var(--mote-peak, 0.15);
+  }
+  78% {
+    transform: translate3d(9px, -7px, 0) scale(1.02);
+    opacity: calc(var(--mote-peak, 0.15) * 0.56);
+  }
+  94% {
+    transform: translate3d(4px, 2px, 0) scale(0.92);
+    opacity: 0;
+  }
+}
+
+@keyframes menzilDustMoteC {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(0.94);
+    opacity: 0;
+  }
+  20% {
+    transform: translate3d(7px, 5px, 0) scale(1.02);
+    opacity: calc(var(--mote-peak, 0.15) * 0.72);
+  }
+  48% {
+    transform: translate3d(-9px, -4px, 0) scale(1.06);
+    opacity: var(--mote-peak, 0.15);
+  }
+  76% {
+    transform: translate3d(-14px, -12px, 0) scale(0.96);
+    opacity: calc(var(--mote-peak, 0.15) * 0.65);
+  }
+  93% {
+    transform: translate3d(-3px, -6px, 0) scale(0.9);
+    opacity: 0;
+  }
+}
+
+/* Slow, organic breeze-shifted dappled canopy sunlight for Ağaç Gölgesi */
+@keyframes menzilCanopyDappleA {
+  0%,
+  100% {
+    transform: translate3d(-50%, -50%, 0) scale(1, 1) rotate(-0.6deg);
+    opacity: 0.52;
+  }
+  32% {
+    transform: translate3d(calc(-50% + 14px), calc(-50% + 6px), 0) scale(1.04, 0.98) rotate(0.9deg);
+    opacity: 0.72;
+  }
+  67% {
+    transform: translate3d(calc(-50% - 10px), calc(-50% + 3px), 0) scale(0.97, 1.03) rotate(-0.8deg);
+    opacity: 0.44;
+  }
+}
+
+@keyframes menzilCanopyDappleB {
+  0%,
+  100% {
+    transform: translate3d(-50%, -50%, 0) scale(1, 1) rotate(0.5deg);
+    opacity: 0.42;
+  }
+  40% {
+    transform: translate3d(calc(-50% - 12px), calc(-50% - 5px), 0) scale(1.03, 1.02) rotate(-0.7deg);
+    opacity: 0.64;
+  }
+  74% {
+    transform: translate3d(calc(-50% + 9px), calc(-50% + 5px), 0) scale(0.98, 0.97) rotate(0.8deg);
+    opacity: 0.48;
+  }
+}
+
+@keyframes menzilValleyHazeBreath {
+  0%,
+  100% {
+    transform: translate3d(-50%, -50%, 0) scale(1, 1);
+    opacity: 0.68;
+  }
+  50% {
+    transform: translate3d(calc(-50% + 12px), calc(-50% - 3px), 0) scale(1.03, 1.01);
+    opacity: 0.92;
+  }
+}
+
+/* Soft organic teardrop oil-lamp flame for unlit photo scenes (hasPhotoFire: false) */
+@keyframes menzilLampFlameOuter {
+  0%,
+  100% {
+    transform: translateX(-50%) scale(1, 1) rotate(-1.5deg) skewX(-1deg);
+    opacity: 0.84;
+  }
+  23% {
+    transform: translateX(-50%) scale(0.93, 1.09) rotate(3.2deg) skewX(2.4deg);
+    opacity: 0.94;
+  }
+  49% {
+    transform: translateX(-50%) scale(1.05, 0.94) rotate(-2.8deg) skewX(-1.8deg);
+    opacity: 0.78;
+  }
+  73% {
+    transform: translateX(-50%) scale(0.96, 1.06) rotate(2.1deg) skewX(1.5deg);
+    opacity: 0.92;
+  }
+}
+
+@keyframes menzilLampFlameMid {
+  0%,
+  100% {
+    transform: translateX(-50%) scale(1, 1) rotate(0.8deg);
+    opacity: 0.92;
+  }
+  31% {
+    transform: translateX(-50%) scale(0.92, 1.08) rotate(-2.4deg);
+    opacity: 0.98;
+  }
+  64% {
+    transform: translateX(-50%) scale(1.04, 0.95) rotate(2.6deg);
+    opacity: 0.88;
+  }
+}
+
+@keyframes menzilLampFlameCore {
+  0%,
+  100% {
+    transform: translateX(-50%) scale(1, 1);
+    opacity: 0.94;
+  }
+  38% {
+    transform: translateX(-50%) scale(0.94, 1.07);
+    opacity: 1;
+  }
+  72% {
+    transform: translateX(-50%) scale(1.04, 0.94);
+    opacity: 0.88;
+  }
+}
+
+.menzil-fire-glow-a {
+  transform: translate(-50%, -50%);
+  animation: menzilFireGlowBreathA 3.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.menzil-fire-glow-b {
+  transform: translate(-50%, -50%);
+  animation: menzilFireGlowBreathB 5.4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.menzil-hearth-soft-wash {
+  transform: translate3d(-50%, -50%, 0);
+  animation: menzilHearthSoftWash var(--wash-dur, 7.2s) ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.menzil-rare-ember {
+  animation: menzilRareEmberRise var(--ember-dur, 12.8s) cubic-bezier(0.24, 0.62, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.menzil-dust-mote-a {
+  animation: menzilDustMoteA 17s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.menzil-dust-mote-b {
+  animation: menzilDustMoteB 20s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.menzil-dust-mote-c {
+  animation: menzilDustMoteC 18.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.menzil-canopy-dapple-a {
+  transform: translate3d(-50%, -50%, 0);
+  animation: menzilCanopyDappleA 14.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.menzil-canopy-dapple-b {
+  transform: translate3d(-50%, -50%, 0);
+  animation: menzilCanopyDappleB 19.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.menzil-valley-haze {
+  transform: translate3d(-50%, -50%, 0);
+  animation: menzilValleyHazeBreath 24s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.menzil-lamp-outer {
+  transform: translateX(-50%);
+  transform-origin: 50% 92%;
+  animation: menzilLampFlameOuter 2.75s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.menzil-lamp-mid {
+  transform: translateX(-50%);
+  transform-origin: 50% 90%;
+  animation: menzilLampFlameMid 2.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.menzil-lamp-core {
+  transform: translateX(-50%);
+  transform-origin: 50% 88%;
+  animation: menzilLampFlameCore 1.85s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* ==========================================================================
+   YÜRÜYÜŞ SAHNESİ: SEHER SİSİ SEAMLESS GPU PARALLAX DRIFT
+   Pure transform-only animations on pre-baked periodic fBM textures (60 FPS)
+   ========================================================================== */
+
+@keyframes menzilSeherDriftRight {
+  0% {
+    transform: translate3d(-50%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0%, 0, 0);
+  }
+}
+
+.menzil-seher-drift-far {
+  animation: menzilSeherDriftRight 128s linear infinite;
+  will-change: transform;
+}
+
+.menzil-seher-drift-mid {
+  animation: menzilSeherDriftRight 86s linear infinite;
+  will-change: transform;
+}
+
+.menzil-seher-drift-near {
+  animation: menzilSeherDriftRight 56s linear infinite;
+  will-change: transform;
+}
+
+.menzil-seher-depth-valley {
+  animation: menzilSeherDriftRight 168s linear infinite;
+  will-change: transform;
+}
+
+.menzil-seher-depth-ground {
+  animation: menzilSeherDriftRight 64s linear infinite;
+  will-change: transform;
+}
+
+@keyframes menzilHorizonSunBreath {
+  0%,
+  100% {
+    opacity: 0.86;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translate3d(0.6%, -0.4%, 0) scale(1.025);
+  }
+}
+
+@keyframes menzilHorizonHazeDrift {
+  0%,
+  100% {
+    opacity: 0.88;
+    transform: translate3d(-0.8%, 0, 0);
+  }
+  50% {
+    opacity: 1;
+    transform: translate3d(0.8%, -0.3%, 0);
+  }
+}
+
+.menzil-horizon-sun-breath {
+  animation: menzilHorizonSunBreath 11.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.menzil-seher-horizon-drift {
+  animation: menzilHorizonHazeDrift 26s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* ==========================================================================
+   CALM HUMAN-BREATH-TEMPO UI ACCENTS & SMOOTH SCENE CROSS-FADE VEIL
+   ========================================================================== */
+
+@keyframes menzilUiBreath {
+  0%,
+  100% {
+    opacity: 0.86;
+  }
+  46% {
+    opacity: 1;
+  }
+}
+
+@keyframes menzilDotBreath {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.84;
+  }
+  45% {
+    transform: scale(1.14);
+    opacity: 1;
+  }
+}
+
+@keyframes menzilSceneDissolveVeil {
+  0% {
+    opacity: 0.72;
+  }
+  28% {
+    opacity: 0.56;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.menzil-ui-breath {
+  animation: menzilUiBreath 5.0s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  will-change: opacity;
+}
+
+.menzil-dot-breath {
+  animation: menzilDotBreath 4.8s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.menzil-scene-dissolve-veil {
+  animation: menzilSceneDissolveVeil 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: opacity;
+}
+
+@keyframes menzilPopoverIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.menzil-popover-in {
+  animation: menzilPopoverIn 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: top right;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menzil-popover-in,
+  .menzil-torch-outer,
+  .menzil-torch-core,
+  .menzil-torch-glow,
+  .menzil-fire-glow-a,
+  .menzil-fire-glow-b,
+  .menzil-hearth-soft-wash,
+  .menzil-rare-ember,
+  .menzil-dust-mote-a,
+  .menzil-dust-mote-b,
+  .menzil-dust-mote-c,
+  .menzil-canopy-dapple-a,
+  .menzil-canopy-dapple-b,
+  .menzil-valley-haze,
+  .menzil-lamp-outer,
+  .menzil-lamp-mid,
+  .menzil-lamp-core,
+  .menzil-seher-drift-far,
+  .menzil-seher-drift-mid,
+  .menzil-seher-drift-near,
+  .menzil-seher-depth-valley,
+  .menzil-seher-depth-ground,
+  .menzil-horizon-sun-breath,
+  .menzil-seher-horizon-drift,
+  .menzil-ui-breath,
+  .menzil-dot-breath,
+  .menzil-scene-dissolve-veil {
+    animation: none;
+  }
+}

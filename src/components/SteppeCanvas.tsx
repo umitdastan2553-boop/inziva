@@ -1,0 +1,527 @@
+import { memo, useEffect, useRef, useState } from 'react';
+import { RotateCcw } from 'lucide-react';
+import {
+  LiveEnvironmentTelemetry,
+  LiveTimerClock,
+  SteppeCanvasEngine,
+} from '../engine/steppeScene';
+import { ensureVenueImages } from '../engine/imageCache';
+import {
+  ActiveRestPose,
+  CameraViewMode,
+  FocusStyle,
+  MenzilRoute,
+  SittingVenue,
+  SkyTimeMode,
+  WeatherMode,
+} from '../types/menzil';
+import { computeCoverStageRect, publishActiveStageRect } from '../engine/sceneStageMath';
+import { DesertStoneSandCover } from './DesertStoneSandCover';
+import { FireAtmosphere } from './FireAtmosphere';
+import { SceneStage } from './SceneStage';
+import { stepAudioReactivity } from '../utils/audioReactivity';
+
+interface SteppeCanvasProps {
+  timingRef: { current: LiveTimerClock };
+  totalSeconds: number;
+  isSleeping: boolean;
+  focusStyle: FocusStyle;
+  sittingVenue: SittingVenue;
+  cameraViewMode: CameraViewMode;
+  activePose: ActiveRestPose;
+  isWalking: boolean;
+  isActivityRunning: boolean;
+  sunCycleEnabled: boolean;
+  skyTimeMode: SkyTimeMode;
+  sidebarOpen: boolean;
+  route: MenzilRoute;
+  weather: WeatherMode;
+  onFootstep: (side: 'left' | 'right') => void;
+  onStaffPlant: () => void;
+  onTesbihBead: () => void;
+  onPageTurn: (allowIdleScene?: boolean) => void;
+  onCaveWaterDrop?: (fillRatio: number) => void;
+  onPenScratch: () => void;
+  onInkDip: () => void;
+  onBookCover: (opening: boolean) => void;
+  onBookFlip: (fast?: boolean) => void;
+  onDryDustWindGust?: (durationSec: number) => void;
+  onEnvironmentUpdate: (env: LiveEnvironmentTelemetry) => void;
+}
+
+/**
+ * Memoized full-bleed HD Canvas container.
+ * Starts its 60 FPS requestAnimationFrame engine strictly ONCE on mount and reads
+ * continuous sub-second timer progress from timingRef — so React timer ticks NEVER
+ * re-render the canvas or interrupt the animation loop.
+ */
+export const SteppeCanvas = memo(function SteppeCanvas({
+  timingRef,
+  totalSeconds,
+  isSleeping,
+  focusStyle,
+  sittingVenue,
+  cameraViewMode,
+  activePose,
+  isWalking,
+  isActivityRunning,
+  sunCycleEnabled,
+  skyTimeMode,
+  sidebarOpen,
+  route,
+  weather,
+  onFootstep,
+  onStaffPlant,
+  onTesbihBead,
+  onPageTurn,
+  onCaveWaterDrop,
+  onPenScratch,
+  onInkDip,
+  onBookCover,
+  onBookFlip,
+  onDryDustWindGust,
+  onEnvironmentUpdate,
+}: SteppeCanvasProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const fireStageRef = useRef<HTMLDivElement | null>(null);
+  const sandStageRef = useRef<HTMLDivElement | null>(null);
+  const lastPhotoBoundsRef = useRef({
+    visible: false,
+    imgX: Number.NaN,
+    imgY: Number.NaN,
+    drawW: Number.NaN,
+    drawH: Number.NaN,
+    nightF: Number.NaN,
+    goldenF: Number.NaN,
+    opacity: Number.NaN,
+  });
+  const engineRef = useRef<SteppeCanvasEngine | null>(null);
+  const [isPannedAway, setIsPannedAway] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+
+  const dragRef = useRef<{
+    active: boolean;
+    pointerId: number | null;
+    lastX: number;
+    lastY: number;
+    startX: number;
+    startY: number;
+    moved: boolean;
+    lastTapMs: number;
+  }>({
+    active: false,
+    pointerId: null,
+    lastX: 0,
+    lastY: 0,
+    startX: 0,
+    startY: 0,
+    moved: false,
+    lastTapMs: 0,
+  });
+
+  const callbacksRef = useRef({
+    onFootstep,
+    onStaffPlant,
+    onTesbihBead,
+    onPageTurn,
+    onCaveWaterDrop,
+    onPenScratch,
+    onInkDip,
+    onBookCover,
+    onBookFlip,
+    onDryDustWindGust,
+    onEnvironmentUpdate,
+  });
+
+  useEffect(() => {
+    callbacksRef.current = {
+      onFootstep,
+      onStaffPlant,
+      onTesbihBead,
+      onPageTurn,
+      onCaveWaterDrop,
+      onPenScratch,
+      onInkDip,
+      onBookCover,
+      onBookFlip,
+      onDryDustWindGust,
+      onEnvironmentUpdate,
+    };
+  }, [
+    onFootstep,
+    onStaffPlant,
+    onTesbihBead,
+    onPageTurn,
+    onCaveWaterDrop,
+    onPenScratch,
+    onInkDip,
+    onBookCover,
+    onBookFlip,
+    onDryDustWindGust,
+    onEnvironmentUpdate,
+  ]);
+
+  const isFirstPersonActive =
+    focusStyle === 'sitting' &&
+    sittingVenue === 'dergah_hucresi' &&
+    cameraViewMode === 'first_person';
+
+  // Mount-only effect: initializes high-DPI canvas engine and starts uninterrupted 60 FPS loop
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const engine = new SteppeCanvasEngine(
+      canvas,
+      {
+        totalSeconds,
+        isSleeping,
+        focusStyle,
+        sittingVenue,
+        cameraViewMode,
+        activePose,
+        isWalking,
+        isActivityRunning,
+        sunCycleEnabled,
+        skyTimeMode,
+        sidebarOpen,
+        route,
+        weather,
+      },
+      timingRef,
+      {
+        onFootstep: (side) => callbacksRef.current.onFootstep(side),
+        onStaffPlant: () => callbacksRef.current.onStaffPlant(),
+        onTesbihBead: () => callbacksRef.current.onTesbihBead(),
+        onPageTurn: (allowIdleScene) => callbacksRef.current.onPageTurn(allowIdleScene),
+        onCaveWaterDrop: (fillRatio) => callbacksRef.current.onCaveWaterDrop?.(fillRatio),
+        onPenScratch: () => callbacksRef.current.onPenScratch(),
+        onInkDip: () => callbacksRef.current.onInkDip(),
+        onBookCover: (opening) => callbacksRef.current.onBookCover(opening),
+        onBookFlip: (fast) => callbacksRef.current.onBookFlip(fast),
+        onFirstPersonPannedChange: (panned) => setIsPannedAway(panned),
+        onDryDustWindGust: (dur) => callbacksRef.current.onDryDustWindGust?.(dur),
+        onEnvironmentUpdate: (env) => callbacksRef.current.onEnvironmentUpdate(env),
+        onPhotoBounds: (visible, imgX, imgY, drawW, drawH, nightF, goldenF, opacity) => {
+          const el = fireStageRef.current;
+          const sandEl = sandStageRef.current;
+          if (!el && !sandEl) return;
+          const prev = lastPhotoBoundsRef.current;
+          const show = visible && drawW > 0 && drawH > 0 && opacity > 0.01;
+
+          if (!show) {
+            if (prev.visible || prev.opacity !== 0) {
+              prev.visible = false;
+              prev.opacity = 0;
+              if (el) {
+                el.style.opacity = '0';
+                el.style.visibility = 'hidden';
+              }
+              if (sandEl) {
+                sandEl.style.opacity = '0';
+                sandEl.style.visibility = 'hidden';
+              }
+            }
+            return;
+          }
+
+          const needsSandInit =
+            Boolean(sandEl) &&
+            (sandEl!.dataset.synced !== '1' ||
+              !sandEl!.style.width ||
+              !sandEl!.style.height ||
+              sandEl!.style.visibility !== 'visible');
+
+          if (!prev.visible) {
+            prev.visible = true;
+            if (el) el.style.visibility = 'visible';
+            if (sandEl) sandEl.style.visibility = 'visible';
+          }
+
+          const sandBrightness = (1 - nightF * 0.56 - goldenF * 0.08).toFixed(3);
+          const sandSaturate = (1 + goldenF * 0.24 - nightF * 0.34).toFixed(3);
+          const sandHue = (-goldenF * 8 + nightF * 14).toFixed(1);
+          const sandFilter = `brightness(${sandBrightness}) saturate(${sandSaturate}) hue-rotate(${sandHue}deg)`;
+          const particleBrightness = (1 - nightF * 0.45 - goldenF * 0.05).toFixed(3);
+          const particleFilter = `brightness(${particleBrightness}) saturate(${sandSaturate}) hue-rotate(${sandHue}deg)`;
+
+          // Always ensure newly mounted sandStageRef inherits the latest locked bounds immediately
+          if (sandEl && needsSandInit) {
+            sandEl.dataset.synced = '1';
+            sandEl.style.visibility = 'visible';
+            sandEl.style.opacity = opacity.toFixed(3);
+            sandEl.style.transform = `translate3d(${imgX.toFixed(2)}px, ${imgY.toFixed(2)}px, 0)`;
+            sandEl.style.width = `${drawW.toFixed(2)}px`;
+            sandEl.style.height = `${drawH.toFixed(2)}px`;
+            sandEl.style.setProperty('--sand-filter', sandFilter);
+            sandEl.style.setProperty('--sand-particle-filter', particleFilter);
+          }
+
+          if (!(Math.abs(opacity - prev.opacity) <= 0.012)) {
+            prev.opacity = opacity;
+            if (el) el.style.opacity = opacity.toFixed(3);
+            if (sandEl) sandEl.style.opacity = opacity.toFixed(3);
+          }
+
+          if (
+            !(Math.abs(imgX - prev.imgX) <= 0.15) ||
+            !(Math.abs(imgY - prev.imgY) <= 0.15) ||
+            !(Math.abs(drawW - prev.drawW) <= 0.15) ||
+            !(Math.abs(drawH - prev.drawH) <= 0.15)
+          ) {
+            const vpW = Math.max(1, canvas.clientWidth || window.innerWidth);
+            const vpH = Math.max(1, canvas.clientHeight || window.innerHeight);
+            const baseStage = computeCoverStageRect(vpW, vpH, drawW, drawH, 0.5, 0.5);
+            publishActiveStageRect({
+              ...baseStage,
+              renderWidth: drawW,
+              renderHeight: drawH,
+              offsetX: imgX,
+              offsetY: imgY,
+              visibleBounds: {
+                visibleMinX: Math.max(0, Math.min(1, -imgX / Math.max(1, drawW))),
+                visibleMaxX: Math.max(0, Math.min(1, (vpW - imgX) / Math.max(1, drawW))),
+                visibleMinY: Math.max(0, Math.min(1, -imgY / Math.max(1, drawH))),
+                visibleMaxY: Math.max(0, Math.min(1, (vpH - imgY) / Math.max(1, drawH))),
+              },
+            });
+          }
+
+          if (
+            !(Math.abs(imgX - prev.imgX) <= 0.15) ||
+            !(Math.abs(imgY - prev.imgY) <= 0.15)
+          ) {
+            prev.imgX = imgX;
+            prev.imgY = imgY;
+            const tf = `translate3d(${imgX.toFixed(2)}px, ${imgY.toFixed(2)}px, 0)`;
+            if (el) el.style.transform = tf;
+            if (sandEl) sandEl.style.transform = tf;
+          }
+
+          if (!(Math.abs(drawW - prev.drawW) <= 0.15)) {
+            prev.drawW = drawW;
+            const wPx = `${drawW.toFixed(2)}px`;
+            if (el) el.style.width = wPx;
+            if (sandEl) sandEl.style.width = wPx;
+          }
+
+          if (!(Math.abs(drawH - prev.drawH) <= 0.15)) {
+            prev.drawH = drawH;
+            const hPx = `${drawH.toFixed(2)}px`;
+            if (el) {
+              el.style.height = hPx;
+              el.style.setProperty('--fire-h', hPx);
+            }
+            if (sandEl) sandEl.style.height = hPx;
+          }
+
+          const audioReact = stepAudioReactivity();
+          const isFireVenue =
+            audioReact.activeVenue === 'dergah_hucresi' ||
+            audioReact.activeVenue === 'magara' ||
+            audioReact.activeVenue === 'col_inzivasi';
+          const fireReactFactor = isFireVenue ? audioReact.fireLightMul : 1;
+          const nextFireBoost = (1 + nightF * 0.65 + goldenF * 0.25) * fireReactFactor;
+
+          if (
+            !(Math.abs(nightF - prev.nightF) <= 0.015) ||
+            !(Math.abs(goldenF - prev.goldenF) <= 0.015) ||
+            !(Math.abs(nextFireBoost - (prev as { fireBoost?: number }).fireBoost!) <= 0.018)
+          ) {
+            prev.nightF = nightF;
+            prev.goldenF = goldenF;
+            (prev as { fireBoost?: number }).fireBoost = nextFireBoost;
+            if (el) {
+              el.style.setProperty('--fire-night', nightF.toFixed(3));
+              el.style.setProperty('--fire-boost', nextFireBoost.toFixed(3));
+            }
+            if (sandEl) {
+              sandEl.style.setProperty('--sand-filter', sandFilter);
+              sandEl.style.setProperty('--sand-particle-filter', particleFilter);
+            }
+          }
+        },
+      }
+    );
+    engineRef.current = engine;
+    engine.start();
+
+    const handleResize = () => engine.resize();
+    const resizeObserver = new ResizeObserver(handleResize);
+    resizeObserver.observe(canvas);
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', handleResize);
+
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('orientationchange', handleResize);
+      resizeObserver.disconnect();
+      engine.stop();
+      engineRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Push discrete user setting changes (never called on per-second timer ticks!)
+  useEffect(() => {
+    engineRef.current?.updateState({
+      totalSeconds,
+      isSleeping,
+      focusStyle,
+      sittingVenue,
+      cameraViewMode,
+      activePose,
+      isWalking,
+      isActivityRunning,
+      sunCycleEnabled,
+      skyTimeMode,
+      sidebarOpen,
+      route,
+      weather,
+    });
+  }, [
+    totalSeconds,
+    isSleeping,
+    focusStyle,
+    sittingVenue,
+    cameraViewMode,
+    activePose,
+    isWalking,
+    isActivityRunning,
+    sunCycleEnabled,
+    skyTimeMode,
+    sidebarOpen,
+    route,
+    weather,
+  ]);
+
+  // Sequential lazy-loading of ONLY the active venue's image layers.
+  // Depends strictly on active scene/venue/camera — NEVER on timer ticks or animation frames.
+  useEffect(() => {
+    ensureVenueImages(focusStyle, sittingVenue, cameraViewMode);
+  }, [focusStyle, sittingVenue, cameraViewMode]);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!isFirstPersonActive || isSleeping) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    const now = performance.now();
+    const prevTap = dragRef.current.lastTapMs;
+    dragRef.current.active = true;
+    dragRef.current.pointerId = e.pointerId;
+    dragRef.current.lastX = e.clientX;
+    dragRef.current.lastY = e.clientY;
+    dragRef.current.startX = e.clientX;
+    dragRef.current.startY = e.clientY;
+    dragRef.current.moved = false;
+    setIsDragging(true);
+
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore capture restrictions
+    }
+
+    // Touch double-tap resets view cleanly back to Rahle
+    if (e.pointerType !== 'mouse' && now - prevTap < 310) {
+      engineRef.current?.resetFirstPersonView();
+      dragRef.current.lastTapMs = 0;
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!dragRef.current.active || dragRef.current.pointerId !== e.pointerId) return;
+    if (!isFirstPersonActive || isSleeping) return;
+
+    const dx = e.clientX - dragRef.current.lastX;
+    const dy = e.clientY - dragRef.current.lastY;
+    dragRef.current.lastX = e.clientX;
+    dragRef.current.lastY = e.clientY;
+
+    if (
+      !dragRef.current.moved &&
+      Math.hypot(e.clientX - dragRef.current.startX, e.clientY - dragRef.current.startY) > 6
+    ) {
+      dragRef.current.moved = true;
+    }
+
+    engineRef.current?.panFirstPerson(dx, dy);
+  };
+
+  const finishPointerDrag = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!dragRef.current.active || dragRef.current.pointerId !== e.pointerId) return;
+    if (!dragRef.current.moved && e.pointerType !== 'mouse') {
+      dragRef.current.lastTapMs = performance.now();
+    }
+    dragRef.current.active = false;
+    dragRef.current.pointerId = null;
+    setIsDragging(false);
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore release errors
+    }
+  };
+
+  const handleDoubleClick = () => {
+    if (!isFirstPersonActive || isSleeping) return;
+    engineRef.current?.resetFirstPersonView();
+  };
+
+  return (
+    <SceneStage
+      focusStyle={focusStyle}
+      sittingVenue={sittingVenue}
+      cameraViewMode={cameraViewMode}
+      onViewportChange={() => engineRef.current?.resize()}
+      overlayChildren={
+        isFirstPersonActive && isPannedAway && !isSleeping ? (
+          <button
+            type="button"
+            onClick={() => engineRef.current?.resetFirstPersonView()}
+            aria-label="Rahleye dön"
+            className="fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-20 flex items-center gap-1.5 rounded-full border border-[#f5e6cc]/24 bg-[#0d1511]/48 px-3.5 py-2 text-[11.5px] font-light tracking-[0.03em] text-[#fcf4e4]/92 backdrop-blur-md shadow-[0_6px_22px_rgba(4,8,6,0.42)] transition-all duration-300 hover:border-[#f5dfa9]/48 hover:bg-[#0d1511]/72 hover:text-[#fff9ee] cursor-pointer"
+          >
+            <RotateCcw className="h-3.5 w-3.5 shrink-0 text-[#f3d492]" strokeWidth={1.65} />
+            <span>Rahleye Dön</span>
+          </button>
+        ) : null
+      }
+    >
+      <canvas
+        ref={canvasRef}
+        aria-label="İnziva odaklanma ve tefekkür sahnesi"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={finishPointerDrag}
+        onPointerCancel={finishPointerDrag}
+        onDoubleClick={handleDoubleClick}
+        className={`absolute inset-0 h-full w-full block ${
+          isFirstPersonActive && !isSleeping
+            ? isDragging
+              ? 'cursor-grabbing touch-none select-none'
+              : 'cursor-grab touch-none select-none'
+            : ''
+        }`}
+      />
+
+      <FireAtmosphere
+        focusStyle={focusStyle}
+        sittingVenue={sittingVenue}
+        cameraViewMode={cameraViewMode}
+        stageRef={fireStageRef}
+      />
+
+      <DesertStoneSandCover
+        focusStyle={focusStyle}
+        sittingVenue={sittingVenue}
+        timingRef={timingRef}
+        isActivityRunning={isActivityRunning}
+        isSleeping={isSleeping}
+        stageRef={sandStageRef}
+      />
+    </SceneStage>
+  );
+});

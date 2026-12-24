@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="tr" style="background-color: #120E0A">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <title>İnziva — Sükûnet ve Tefekkür</title>
+    <meta
+      name="description"
+      content="Dergâh sükûneti, seher yürüyüşü ve dingin doğa sesleri eşliğinde tefekkür ve odaklanma uygulaması."
+    />
+    <meta property="og:title" content="İnziva — Sükûnet ve Tefekkür" />
+    <meta
+      property="og:description"
+      content="Dergâh sükûneti, seher yürüyüşü ve dingin doğa sesleri eşliğinde tefekkür ve odaklanma uygulaması."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#120E0A" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="İnziva" />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  </head>
+  <body style="background-color: #120E0A" class="bg-[#120E0A] text-[#f7efe0] antialiased selection:bg-amber-300/20 selection:text-amber-100">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+    <script>
+      setTimeout(function () {
+        var root = document.getElementById('root');
+        if (!root || root.childElementCount > 0) return;
+        root.innerHTML =
+          '<div style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:#120E0A;color:#f7efe0;font-family:Manrope,system-ui,sans-serif">' +
+          '<div style="max-width:400px;text-align:center;border:1px solid rgba(245,230,204,.22);background:rgba(20,31,25,.92);border-radius:18px;padding:24px">' +
+          '<div style="font-family:Cormorant Garamond,Georgia,serif;font-size:24px;color:#f5dfa9;margin-bottom:8px">Önizleme sunucusu kısa süreli yoğun</div>' +
+          '<p style="font-size:13px;line-height:1.55;color:rgba(232,220,198,.82);margin:0 0 18px">Peş peşe yenilemeler nedeniyle geçici hız sınırı (429) oluştu. 10–15 saniye bekleyip tekrar deneyin.</p>' +
+          '<button onclick="location.reload()" style="cursor:pointer;border-radius:999px;border:1px solid rgba(245,223,169,.42);background:rgba(245,223,169,.14);color:#fff6e3;padding:8px 20px;font-size:13px">Tekrar Dene</button>' +
+          '</div></div>';
+      }, 6000);
+    </script>
+  </body>
+</html>
