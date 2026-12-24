@@ -15,11 +15,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - run: npm install
+      - run: npm install --legacy-peer-deps
       - run: npm run build
       - run: |
           if [ ! -d "android" ]; then
-            npm install @capacitor/core @capacitor/cli @capacitor/android
+            npm install --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
             npx cap add android
           fi
           npx cap sync android
