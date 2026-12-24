@@ -104,6 +104,7 @@ export const SteppeCanvas = memo(function SteppeCanvas({
     pointerId: number | null;
     lastX: number;
     lastY: number;
+    lastMoveMs: number;
     startX: number;
     startY: number;
     moved: boolean;
@@ -113,6 +114,7 @@ export const SteppeCanvas = memo(function SteppeCanvas({
     pointerId: null,
     lastX: 0,
     lastY: 0,
+    lastMoveMs: 0,
     startX: 0,
     startY: 0,
     moved: false,
@@ -161,7 +163,8 @@ export const SteppeCanvas = memo(function SteppeCanvas({
     onEnvironmentUpdate,
   ]);
 
-  const isFirstPersonActive =
+  const isPanoramicScene = focusStyle === 'sitting' && !isSleeping;
+  const isRahleFirstPerson =
     focusStyle === 'sitting' &&
     sittingVenue === 'dergah_hucresi' &&
     cameraViewMode === 'first_person';
@@ -264,10 +267,10 @@ export const SteppeCanvas = memo(function SteppeCanvas({
           }
 
           if (
-            !(Math.abs(imgX - prev.imgX) <= 0.15) ||
-            !(Math.abs(imgY - prev.imgY) <= 0.15) ||
-            !(Math.abs(drawW - prev.drawW) <= 0.15) ||
-            !(Math.abs(drawH - prev.drawH) <= 0.15)
+            !(Math.abs(imgX - prev.imgX) <= 0.05) ||
+            !(Math.abs(imgY - prev.imgY) <= 0.05) ||
+            !(Math.abs(drawW - prev.drawW) <= 0.1) ||
+            !(Math.abs(drawH - prev.drawH) <= 0.1)
           ) {
             const vpW = Math.max(1, canvas.clientWidth || window.innerWidth);
             const vpH = Math.max(1, canvas.clientHeight || window.innerHeight);
@@ -288,8 +291,8 @@ export const SteppeCanvas = memo(function SteppeCanvas({
           }
 
           if (
-            !(Math.abs(imgX - prev.imgX) <= 0.15) ||
-            !(Math.abs(imgY - prev.imgY) <= 0.15)
+            !(Math.abs(imgX - prev.imgX) <= 0.05) ||
+            !(Math.abs(imgY - prev.imgY) <= 0.05)
           ) {
             prev.imgX = imgX;
             prev.imgY = imgY;
@@ -402,8 +405,10 @@ export const SteppeCanvas = memo(function SteppeCanvas({
   }, [focusStyle, sittingVenue, cameraViewMode]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!isFirstPersonActive || isSleeping) return;
+    if (!isPanoramicScene) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const engine = engineRef.current;
+    if (!engine || (!engine.canPanScene() && !isRahleFirstPerson)) return;
 
     const now = performance.now();
     const prevTap = dragRef.current.lastTapMs;
@@ -411,10 +416,12 @@ export const SteppeCanvas = memo(function SteppeCanvas({
     dragRef.current.pointerId = e.pointerId;
     dragRef.current.lastX = e.clientX;
     dragRef.current.lastY = e.clientY;
+    dragRef.current.lastMoveMs = now;
     dragRef.current.startX = e.clientX;
     dragRef.current.startY = e.clientY;
     dragRef.current.moved = false;
     setIsDragging(true);
+    engine.beginScenePan();
 
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -422,21 +429,24 @@ export const SteppeCanvas = memo(function SteppeCanvas({
       // Ignore capture restrictions
     }
 
-    // Touch double-tap resets view cleanly back to Rahle
+    // Touch double-tap smoothly glides camera back to venue's focal center
     if (e.pointerType !== 'mouse' && now - prevTap < 310) {
-      engineRef.current?.resetFirstPersonView();
+      engine.resetScenePan();
       dragRef.current.lastTapMs = 0;
     }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!dragRef.current.active || dragRef.current.pointerId !== e.pointerId) return;
-    if (!isFirstPersonActive || isSleeping) return;
+    if (!isPanoramicScene) return;
 
+    const now = performance.now();
     const dx = e.clientX - dragRef.current.lastX;
     const dy = e.clientY - dragRef.current.lastY;
+    const dtSec = Math.max(0.004, Math.min(0.05, (now - dragRef.current.lastMoveMs) / 1000));
     dragRef.current.lastX = e.clientX;
     dragRef.current.lastY = e.clientY;
+    dragRef.current.lastMoveMs = now;
 
     if (
       !dragRef.current.moved &&
@@ -445,17 +455,20 @@ export const SteppeCanvas = memo(function SteppeCanvas({
       dragRef.current.moved = true;
     }
 
-    engineRef.current?.panFirstPerson(dx, dy);
+    engineRef.current?.panSceneByPixels(dx, dy, dtSec);
   };
 
   const finishPointerDrag = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!dragRef.current.active || dragRef.current.pointerId !== e.pointerId) return;
+    const now = performance.now();
+    const staleMs = Math.max(0, now - dragRef.current.lastMoveMs);
     if (!dragRef.current.moved && e.pointerType !== 'mouse') {
-      dragRef.current.lastTapMs = performance.now();
+      dragRef.current.lastTapMs = now;
     }
     dragRef.current.active = false;
     dragRef.current.pointerId = null;
     setIsDragging(false);
+    engineRef.current?.endScenePan(staleMs);
     try {
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);
@@ -466,8 +479,8 @@ export const SteppeCanvas = memo(function SteppeCanvas({
   };
 
   const handleDoubleClick = () => {
-    if (!isFirstPersonActive || isSleeping) return;
-    engineRef.current?.resetFirstPersonView();
+    if (!isPanoramicScene) return;
+    engineRef.current?.resetScenePan();
   };
 
   return (
@@ -477,15 +490,15 @@ export const SteppeCanvas = memo(function SteppeCanvas({
       cameraViewMode={cameraViewMode}
       onViewportChange={() => engineRef.current?.resize()}
       overlayChildren={
-        isFirstPersonActive && isPannedAway && !isSleeping ? (
+        isPanoramicScene && isPannedAway ? (
           <button
             type="button"
-            onClick={() => engineRef.current?.resetFirstPersonView()}
-            aria-label="Rahleye dön"
-            className="fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-20 flex items-center gap-1.5 rounded-full border border-[#f5e6cc]/24 bg-[#0d1511]/48 px-3.5 py-2 text-[11.5px] font-light tracking-[0.03em] text-[#fcf4e4]/92 backdrop-blur-md shadow-[0_6px_22px_rgba(4,8,6,0.42)] transition-all duration-300 hover:border-[#f5dfa9]/48 hover:bg-[#0d1511]/72 hover:text-[#fff9ee] cursor-pointer"
+            onClick={() => engineRef.current?.resetScenePan()}
+            aria-label={isRahleFirstPerson ? 'Rahleye dön' : 'Merkeze dön'}
+            className="fixed right-[max(12px,env(safe-area-inset-right))] bottom-[max(18px,calc(env(safe-area-inset-bottom)+12px))] z-20 flex items-center gap-1.5 rounded-full border border-[#f5e6cc]/24 bg-[#0d1511]/58 px-3.5 py-2 text-[11.5px] font-light tracking-[0.03em] text-[#fcf4e4]/92 backdrop-blur-md shadow-[0_6px_22px_rgba(4,8,6,0.42)] transition-colors duration-200 hover:border-[#f5dfa9]/48 hover:bg-[#0d1511]/76 hover:text-[#fff9ee] cursor-pointer"
           >
             <RotateCcw className="h-3.5 w-3.5 shrink-0 text-[#f3d492]" strokeWidth={1.65} />
-            <span>Rahleye Dön</span>
+            <span>{isRahleFirstPerson ? 'Rahleye Dön' : 'Merkeze Dön'}</span>
           </button>
         ) : null
       }
@@ -499,10 +512,10 @@ export const SteppeCanvas = memo(function SteppeCanvas({
         onPointerCancel={finishPointerDrag}
         onDoubleClick={handleDoubleClick}
         className={`absolute inset-0 h-full w-full block ${
-          isFirstPersonActive && !isSleeping
+          isPanoramicScene
             ? isDragging
-              ? 'cursor-grabbing touch-none select-none'
-              : 'cursor-grab touch-none select-none'
+              ? 'cursor-grabbing touch-pan-y select-none'
+              : 'touch-pan-y select-none'
             : ''
         }`}
       />

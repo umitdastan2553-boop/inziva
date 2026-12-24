@@ -98,12 +98,15 @@ export function SceneStage({
     ro.observe(el);
     window.addEventListener('resize', emitSize);
     window.addEventListener('orientationchange', handleOrientation);
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', handleOrientation);
 
     return () => {
       if (orientTimerId !== null) window.clearTimeout(orientTimerId);
       ro.disconnect();
       window.removeEventListener('resize', emitSize);
       window.removeEventListener('orientationchange', handleOrientation);
+      vv?.removeEventListener('resize', handleOrientation);
     };
   }, []);
 
@@ -154,7 +157,7 @@ export function SceneStage({
   const isDesert = focusStyle === 'sitting' && sittingVenue === 'col_inzivasi';
 
   return (
-    <div ref={containerRef} className="fixed inset-0 h-full w-full overflow-hidden">
+    <div ref={containerRef} className="fixed inset-0 h-[100dvh] w-[100vw] overflow-hidden">
       {/* Single locked stage layer for photo + ALL photo-anchored effects (static 1:1 coordinates) */}
       <div className="absolute inset-0 h-full w-full overflow-hidden">
         {children}

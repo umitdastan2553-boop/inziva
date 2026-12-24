@@ -116,6 +116,75 @@ export function computeCoverStageRect(
   };
 }
 
+export interface PanoramicPanLimits {
+  minPanPx: number;
+  maxPanPx: number;
+  spanPx: number;
+  baseOffsetX: number;
+  renderWidth: number;
+  renderHeight: number;
+}
+
+/**
+ * Computes exact horizontal panoramic pan bounds (in CSS px relative to focal center)
+ * so the background photo ALWAYS covers `[0..containerW]` with zero empty edge gap.
+ */
+export function computePanoramicPanLimits(
+  containerW: number,
+  containerH: number,
+  naturalW = 16,
+  naturalH = 9,
+  focalX = 0.5,
+  focalY = 0.5
+): PanoramicPanLimits {
+  const base = computeCoverStageRect(containerW, containerH, naturalW, naturalH, focalX, focalY);
+  const minOffsetX = base.viewportW - base.renderWidth;
+  const maxOffsetX = 0;
+  return {
+    minPanPx: Math.min(0, minOffsetX - base.offsetX),
+    maxPanPx: Math.max(0, maxOffsetX - base.offsetX),
+    spanPx: Math.max(0, base.renderWidth - base.viewportW),
+    baseOffsetX: base.offsetX,
+    renderWidth: base.renderWidth,
+    renderHeight: base.renderHeight,
+  };
+}
+
+/**
+ * Computes the exact full-bleed `object-fit: cover` rectangle with a horizontal
+ * panoramic camera offset (`panOffsetPx` relative to the venue's focal center),
+ * strictly clamped so the photograph NEVER reveals an empty border.
+ */
+export function computePanoramicCoverStageRect(
+  containerW: number,
+  containerH: number,
+  naturalW = 16,
+  naturalH = 9,
+  focalX = 0.5,
+  focalY = 0.5,
+  panOffsetPx = 0
+): CoverStageRect {
+  const base = computeCoverStageRect(containerW, containerH, naturalW, naturalH, focalX, focalY);
+  if (Math.abs(panOffsetPx) <= 0.001 || base.renderWidth <= base.viewportW + 0.5) {
+    return base;
+  }
+
+  const minOffsetX = base.viewportW - base.renderWidth;
+  const offsetX = Math.max(minOffsetX, Math.min(0, base.offsetX + panOffsetPx));
+  const visibleMinX = clamp01(-offsetX / Math.max(1, base.renderWidth));
+  const visibleMaxX = clamp01((base.viewportW - offsetX) / Math.max(1, base.renderWidth));
+
+  return {
+    ...base,
+    offsetX,
+    visibleBounds: {
+      ...base.visibleBounds,
+      visibleMinX,
+      visibleMaxX,
+    },
+  };
+}
+
 /**
  * Balanced focal point for Çöl İnzivası:
  * - Landscape (`aspect >= 1.15`): exact center `(0.50, 0.50)`.

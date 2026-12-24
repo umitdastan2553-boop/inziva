@@ -1014,10 +1014,9 @@ export default function App() {
           return;
         }
 
-        const exactSec = leftMs / 1000;
-        exactRemainingRef.current = exactSec;
-        const displayedSec = Math.ceil(exactSec);
-        setRemainingSeconds((prev) => (prev === displayedSec ? prev : displayedSec));
+        // Keep exact remaining seconds in a ref without triggering per-second React re-renders
+        // across App/HUD/TopBar. TimerSidebar & SteppeCanvas read liveTimingRef directly.
+        exactRemainingRef.current = leftMs / 1000;
       };
 
       checkClock();
@@ -1940,6 +1939,10 @@ export default function App() {
       hapticTick();
       if (isOpening) {
         playPaperRustle();
+        // Prevent Atmosfer popover and left sidebar drawer from stacking on narrow mobile screens
+        if (typeof window !== 'undefined' && window.innerWidth < 768) {
+          setSidebarOpen(false);
+        }
       }
       setDefterOpen(false);
       setActivePanel(isOpening ? panel : null);
@@ -1947,6 +1950,27 @@ export default function App() {
     },
     [activePanel]
   );
+
+  const handleToggleAtmosphere = useCallback(() => {
+    handleTogglePanel('atmosphere');
+  }, [handleTogglePanel]);
+
+  const handleToggleSidebar = useCallback(() => {
+    setSidebarOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        // Close any open top-right popover when opening the sidebar drawer
+        setActivePanel(null);
+      }
+      return next;
+    });
+    setControlsDimmed(false);
+  }, []);
+
+  const handleToggleHideTimerNumbers = useCallback(() => {
+    setHideTimerNumbers((prev) => !prev);
+    setControlsDimmed(false);
+  }, []);
 
   const handleToggleDefter = useCallback(() => {
     const isOpening = !defterOpen;
@@ -2378,7 +2402,7 @@ export default function App() {
     setActiveRareNatureScene(isWalkingVideoScene ? 'walking' : sittingVenue);
   }, [isWalkingVideoScene, sittingVenue]);
 
-  // Document title reflects live Odak or Mola state (hides digits when hideTimerNumbers is active)
+  // Document title reflects live Odak or Mola state directly from liveTimingRef (zero React re-renders)
   useEffect(() => {
     const fmt = (sec: number) => {
       const s = Math.max(0, Math.ceil(sec));
@@ -2395,10 +2419,28 @@ export default function App() {
             : currentRoute.city;
 
     if (status === 'running') {
-      document.title = hideTimerNumbers
-        ? `${modeTitle} · İnziva`
-        : `${fmt(remainingSeconds)} · ${modeTitle} · İnziva`;
-    } else if (status === 'paused') {
+      if (hideTimerNumbers) {
+        document.title = `${modeTitle} · İnziva`;
+        return undefined;
+      }
+      let lastDisplayed = -1;
+      const syncTitle = () => {
+        const timing = liveTimingRef.current;
+        const leftSec =
+          timing.isRunning && timing.targetEndTimeMs !== null
+            ? Math.max(0, Math.ceil((timing.targetEndTimeMs - Date.now()) / 1000))
+            : remainingSeconds;
+        if (leftSec !== lastDisplayed) {
+          lastDisplayed = leftSec;
+          document.title = `${fmt(leftSec)} · ${modeTitle} · İnziva`;
+        }
+      };
+      syncTitle();
+      const id = window.setInterval(syncTitle, 500);
+      return () => window.clearInterval(id);
+    }
+
+    if (status === 'paused') {
       document.title = hideTimerNumbers
         ? 'Duraklatıldı · İnziva'
         : `${fmt(remainingSeconds)} · Duraklatıldı · İnziva`;
@@ -2410,6 +2452,7 @@ export default function App() {
     } else {
       document.title = 'İnziva — Sükûnet ve Tefekkür';
     }
+    return undefined;
   }, [
     status,
     pomodoroMode,
@@ -2432,7 +2475,7 @@ export default function App() {
 
   return (
     <main
-      className={`relative h-full w-full overflow-hidden ${
+      className={`fixed inset-0 h-[100dvh] w-[100vw] overflow-hidden ${
         zenMode && !zenHudVisible ? 'cursor-none [&_*]:cursor-none' : ''
       }`}
     >
@@ -2466,6 +2509,7 @@ export default function App() {
           weather={weather}
           pomodoroMode={pomodoroMode}
           workProgress={activeProgress}
+          timingRef={liveTimingRef}
         />
       ) : (
         <SteppeCanvas
@@ -2509,10 +2553,11 @@ export default function App() {
       <TopBar
         isOpen={activePanel === 'atmosphere'}
         defterOpen={defterOpen}
+        sidebarOpen={sidebarOpen}
         zenMode={zenMode}
         controlsDimmed={controlsDimmed}
         onToggleDefter={handleToggleDefter}
-        onToggleAtmosphere={() => handleTogglePanel('atmosphere')}
+        onToggleAtmosphere={handleToggleAtmosphere}
         onEnterZenMode={handleEnterZenMode}
       />
 
@@ -2542,7 +2587,8 @@ export default function App() {
           }}
           aria-label="Sade Moddan Çık (Kısayol: Esc veya S)"
           title="Sade Moddan Çık (Esc / S)"
-          className={`fixed top-[max(0.75rem,env(safe-area-inset-top))] right-[max(0.75rem,env(safe-area-inset-right))] sm:top-[max(1.25rem,env(safe-area-inset-top))] sm:right-[max(1.5rem,env(safe-area-inset-right))] z-50 flex h-9 sm:h-[38px] items-center gap-2 rounded-2xl border border-[#f5dfa9]/28 bg-[#0b130f]/62 backdrop-blur-xl px-3.5 sm:px-4 text-[12.5px] font-light tracking-[0.03em] text-[#fff8ea]/92 shadow-[0_10px_32px_rgba(4,7,5,0.42)] hover:border-[#f5dfa9]/46 hover:bg-[#121c16]/82 hover:text-[#fffcf4] active:scale-[0.97] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#f6e3be]/65 ${
+          style={{ marginTop: 'max(12px, calc(env(safe-area-inset-top, 0px) + 8px))' }}
+          className={`fixed top-0 right-[max(12px,env(safe-area-inset-right))] sm:right-[max(24px,env(safe-area-inset-right))] z-50 flex h-9 sm:h-[38px] items-center gap-2 rounded-2xl border border-[#f5dfa9]/28 bg-[#0b130f]/68 backdrop-blur-md px-3.5 sm:px-4 text-[12.5px] font-light tracking-[0.03em] text-[#fff8ea]/92 shadow-[0_10px_32px_rgba(4,7,5,0.42)] hover:border-[#f5dfa9]/46 hover:bg-[#121c16]/82 hover:text-[#fffcf4] active:scale-[0.97] transition-[opacity,transform,background-color,border-color] duration-300 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#f6e3be]/65 ${
             zenHudVisible
               ? 'opacity-100 translate-y-0 pointer-events-auto'
               : 'opacity-0 -translate-y-1.5 pointer-events-none'
@@ -2672,6 +2718,7 @@ export default function App() {
         shortBreakMinutes={Math.round(shortBreakSeconds / 60)}
         longBreakMinutes={Math.round(longBreakSeconds / 60)}
         remainingSeconds={remainingSeconds}
+        timingRef={liveTimingRef}
         focusPausedSeconds={focusPausedSeconds}
         effectiveShortBreakSeconds={effectiveShortBreakSeconds}
         suggestedBreakSeconds={suggestedBreakSeconds}
@@ -2693,14 +2740,8 @@ export default function App() {
         onSelectTask={handleSelectTask}
         onDeleteTask={handleDeleteTask}
         onOpenDefter={handleToggleDefter}
-        onToggleSidebar={() => {
-          setSidebarOpen((prev) => !prev);
-          setControlsDimmed(false);
-        }}
-        onToggleHideTimerNumbers={() => {
-          setHideTimerNumbers((prev) => !prev);
-          setControlsDimmed(false);
-        }}
+        onToggleSidebar={handleToggleSidebar}
+        onToggleHideTimerNumbers={handleToggleHideTimerNumbers}
         onSelectPomodoroMode={handleSelectPomodoroMode}
         onChangeFocusMinutes={handleChangeFocusMinutes}
         onChangeShortBreakMinutes={handleChangeShortBreakMinutes}
@@ -2796,7 +2837,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] left-1/2 z-[60] -translate-x-1/2 pointer-events-none rounded-2xl border border-[#f5dfa9]/28 bg-[#0b130f]/86 px-4 py-2 text-[12px] font-light tracking-[0.02em] text-[#fff8ea]/92 backdrop-blur-xl shadow-[0_12px_36px_rgba(4,7,5,0.58)] whitespace-nowrap"
+          className="fixed bottom-[max(24px,calc(env(safe-area-inset-bottom)+14px))] left-1/2 z-[70] -translate-x-1/2 pointer-events-none rounded-2xl border border-[#f5dfa9]/28 bg-[#0b130f]/88 px-4 py-2 text-[12px] font-light tracking-[0.02em] text-[#fff8ea]/92 backdrop-blur-md shadow-[0_12px_36px_rgba(4,7,5,0.58)] whitespace-nowrap"
         >
           Çıkmak için tekrar dokunun
         </div>

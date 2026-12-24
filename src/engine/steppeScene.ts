@@ -22,10 +22,15 @@ import {
 } from './firstPersonOutdoorRenderer';
 import { FirstPersonRahleController } from './firstPersonRahleRenderer';
 import { drawApproachingDergah } from './horizonSilhouettes';
-import { areSceneImagesReady, getSceneViewImageUrls } from './imageCache';
+import { areSceneImagesReady, getCachedImage, getSceneViewImageUrls } from './imageCache';
 import { drawRoadsideRestScene } from './restSceneRenderer';
 import { drawRoadsideProp, RoadsideProp, RoadsidePropKind } from './roadsideRenderer';
 import { renderSanctuaryScene } from './sanctuaryRenderer';
+import {
+  computePanoramicPanLimits,
+  PanoramicPanLimits,
+  resolveDesertFocalPoint,
+} from './sceneStageMath';
 import { getProceduralAssets, ProceduralAssets } from './textures';
 import { drawParallaxTree, ParallaxTree, TreeSpecies } from './treeRenderer';
 import { SteppeWildlifeSystem } from './wildlifeRenderer';
@@ -322,6 +327,12 @@ export class SteppeCanvasEngine {
   private autoWeatherClock = 0;
   private autoPhaseLabel = 'Dingin Çayır';
   private lastTelemetryEmit = 0;
+
+  // Unified panoramic horizontal camera state across ALL sitting photo venues (px relative to focal center)
+  private scenePanPx = 0;
+  private scenePanVelPx = 0;
+  private scenePanDragging = false;
+  private scenePanRecentering = false;
 
   // Uninterrupted infinite simulation clocks (NEVER reset/wrap!)
   private windTime = 0;
@@ -1065,13 +1076,100 @@ export class SteppeCanvasEngine {
     this.weather = next.weather;
   }
 
+  private getActivePanLimits(): PanoramicPanLimits {
+    if (this.displayedView === 'walking') {
+      return {
+        minPanPx: 0,
+        maxPanPx: 0,
+        spanPx: 0,
+        baseOffsetX: 0,
+        renderWidth: this.width,
+        renderHeight: this.height,
+      };
+    }
+
+    const urls = getSceneViewImageUrls(this.displayedView);
+    const bgImg = urls.length > 0 ? getCachedImage(urls[0]) : null;
+    const natW = bgImg?.naturalWidth || 16;
+    const natH = bgImg?.naturalHeight || 9;
+    const focal =
+      this.displayedView === 'col_inzivasi'
+        ? resolveDesertFocalPoint(this.width, this.height, natW, natH)
+        : { focalX: 0.5, focalY: 0.5 };
+
+    return computePanoramicPanLimits(
+      this.width,
+      this.height,
+      natW,
+      natH,
+      focal.focalX,
+      focal.focalY
+    );
+  }
+
+  public canPanScene(): boolean {
+    if (this.displayedView === 'walking' || this.isSleeping) return false;
+    return this.getActivePanLimits().spanPx > 2;
+  }
+
+  public beginScenePan(): void {
+    if (this.displayedView === 'walking' || this.isSleeping) return;
+    this.scenePanDragging = true;
+    this.scenePanRecentering = false;
+    this.scenePanVelPx = 0;
+  }
+
+  public panSceneByPixels(dx: number, dy: number, dtSec = 0.016): void {
+    if (this.displayedView === 'walking' || this.isSleeping) return;
+    const limits = this.getActivePanLimits();
+    if (limits.spanPx <= 1) {
+      if (this.displayedView === 'dergah_first_person') {
+        this.firstPersonRahle.panByPixels(dx, dy, this.width, this.height);
+      }
+      return;
+    }
+
+    const edgeMargin = 42;
+    let effDx = dx;
+    if (effDx > 0 && this.scenePanPx > limits.maxPanPx - edgeMargin) {
+      const remain = Math.max(0, limits.maxPanPx - this.scenePanPx);
+      effDx *= 0.25 + 0.75 * (remain / edgeMargin);
+    } else if (effDx < 0 && this.scenePanPx < limits.minPanPx + edgeMargin) {
+      const remain = Math.max(0, this.scenePanPx - limits.minPanPx);
+      effDx *= 0.25 + 0.75 * (remain / edgeMargin);
+    }
+
+    const nextPan = Math.max(limits.minPanPx, Math.min(limits.maxPanPx, this.scenePanPx + effDx));
+    const appliedDx = nextPan - this.scenePanPx;
+    this.scenePanPx = nextPan;
+
+    const safeDt = Math.max(0.004, Math.min(0.05, dtSec));
+    const instVel = Math.max(-2400, Math.min(2400, appliedDx / safeDt));
+    this.scenePanVelPx = this.scenePanVelPx * 0.42 + instVel * 0.58;
+  }
+
+  public endScenePan(staleMs = 0): void {
+    this.scenePanDragging = false;
+    if (staleMs > 95) {
+      this.scenePanVelPx = 0;
+    } else {
+      this.scenePanVelPx = Math.max(-2200, Math.min(2200, this.scenePanVelPx));
+    }
+  }
+
+  public resetScenePan(): void {
+    this.scenePanDragging = false;
+    this.scenePanVelPx = 0;
+    this.scenePanRecentering = true;
+    this.firstPersonRahle.resetView();
+  }
+
   public panFirstPerson(dx: number, dy: number): void {
-    if (this.displayedView !== 'dergah_first_person' || this.isSleeping) return;
-    this.firstPersonRahle.panByPixels(dx, dy, this.width, this.height);
+    this.panSceneByPixels(dx, dy);
   }
 
   public resetFirstPersonView(): void {
-    this.firstPersonRahle.resetView();
+    this.resetScenePan();
   }
 
   public resize(): void {
@@ -1580,10 +1678,52 @@ export class SteppeCanvasEngine {
         approxNight
       );
     }
+    // 2d. Unified panoramic horizontal inertia & soft boundary clamping across ALL sitting venues
+    const panLimits = this.getActivePanLimits();
+    if (panLimits.spanPx <= 1 || this.displayedView === 'walking') {
+      this.scenePanPx = 0;
+      this.scenePanVelPx = 0;
+      this.scenePanDragging = false;
+      this.scenePanRecentering = false;
+    } else {
+      this.scenePanPx = Math.max(panLimits.minPanPx, Math.min(panLimits.maxPanPx, this.scenePanPx));
+      if (this.scenePanRecentering) {
+        this.scenePanPx += (0 - this.scenePanPx) * Math.min(1, dt * 8.5);
+        if (Math.abs(this.scenePanPx) < 0.35) {
+          this.scenePanPx = 0;
+          this.scenePanRecentering = false;
+        }
+      } else if (!this.scenePanDragging && Math.abs(this.scenePanVelPx) > 1.5) {
+        const softZone = 76;
+        let decayRate = 4.0;
+        if (this.scenePanVelPx > 0 && this.scenePanPx > panLimits.maxPanPx - softZone) {
+          const closeness = 1 - Math.max(0, panLimits.maxPanPx - this.scenePanPx) / softZone;
+          decayRate += closeness * 11.5;
+        } else if (this.scenePanVelPx < 0 && this.scenePanPx < panLimits.minPanPx + softZone) {
+          const closeness = 1 - Math.max(0, this.scenePanPx - panLimits.minPanPx) / softZone;
+          decayRate += closeness * 11.5;
+        }
+        this.scenePanPx += this.scenePanVelPx * dt;
+        if (this.scenePanPx <= panLimits.minPanPx) {
+          this.scenePanPx = panLimits.minPanPx;
+          this.scenePanVelPx = 0;
+        } else if (this.scenePanPx >= panLimits.maxPanPx) {
+          this.scenePanPx = panLimits.maxPanPx;
+          this.scenePanVelPx = 0;
+        } else {
+          this.scenePanVelPx *= Math.exp(-dt * decayRate);
+          if (Math.abs(this.scenePanVelPx) < 2.2) {
+            this.scenePanVelPx = 0;
+          }
+        }
+      }
+    }
+
     const pannedNow =
-      this.displayedView === 'dergah_first_person' &&
+      this.displayedView !== 'walking' &&
       !this.isSleeping &&
-      this.firstPersonRahle.isPannedAway();
+      ((panLimits.spanPx > 2 && Math.abs(this.scenePanPx) > 24) ||
+        (this.displayedView === 'dergah_first_person' && this.firstPersonRahle.isPannedAway()));
     if (pannedNow !== this.lastReportedPanned) {
       this.lastReportedPanned = pannedNow;
       this.callbacks.onFirstPersonPannedChange?.(pannedNow);
@@ -1941,6 +2081,7 @@ export class SteppeCanvasEngine {
         dpr: this.dpr,
         isPortrait,
         sidebarOffsetPx: sidebarReserve * this.smoothCameraBias,
+        cameraPanX: this.scenePanPx,
         windTime: this.windTime,
         rainIntensity: this.dynWeather.rainIntensity,
         snowIntensity: this.dynWeather.snowIntensity,
@@ -1976,6 +2117,7 @@ export class SteppeCanvasEngine {
         H,
         isPortrait,
         sidebarOffsetPx: sidebarReserve * this.smoothCameraBias,
+        cameraPanX: this.scenePanPx,
         windTime: this.windTime,
         windStrength: windStr,
         activePose: this.activePose,
@@ -2034,6 +2176,7 @@ export class SteppeCanvasEngine {
         H,
         dpr: this.dpr,
         sidebarOffsetPx: sidebarReserve * this.smoothCameraBias,
+        cameraPanX: this.scenePanPx,
         venue: sanctuaryVenue,
         dervishCenterX: sanctuaryCenterX,
         dervishGroundY: sanctuaryGroundY,
@@ -2396,6 +2539,12 @@ export class SteppeCanvasEngine {
     if (this.displayedView === 'magara_first_person') {
       this.firstPersonCave.resetOnEnter();
     }
+    // Always open every venue cleanly aligned to its primary hero focal point
+    this.scenePanPx = 0;
+    this.scenePanVelPx = 0;
+    this.scenePanDragging = false;
+    this.scenePanRecentering = false;
+    this.firstPersonRahle.resetView();
     this.poseBlend = 1;
     const nowWalking = this.displayedView === 'walking';
     if (!nowWalking) {

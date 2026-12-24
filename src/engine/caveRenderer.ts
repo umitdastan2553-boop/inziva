@@ -13,6 +13,7 @@ import {
 } from './caveAtmosphere';
 import { computeFireFlicker, drawMeadowCampfire, drawSanctuaryDervish } from './restSceneRenderer';
 import { SanctuaryRenderParams } from './sanctuaryRenderer';
+import { computePanoramicCoverStageRect } from './sceneStageMath';
 
 const cavePerchingBird = new PerchingBirdController(2027, 19);
 
@@ -1079,14 +1080,14 @@ function renderCave25DPhotoScene(
   }
   cave25DState.lastWindTime = windTime;
 
-  // 1. FULL-BLEED ROCK-SOLID OBJECT-COVER BACKGROUND (ZERO CAMERA/GROUND FLOATING)
-  const coverScale = Math.max(W / natW, H / natH);
-  const drawW = natW * coverScale;
-  const drawH = natH * coverScale;
+  // 1. FULL-BLEED LOCKED PANORAMIC OBJECT-COVER BACKGROUND (1:1 synced with all cave layers)
+  const stageRect = computePanoramicCoverStageRect(W, H, natW, natH, 0.5, 0.5, p.cameraPanX ?? 0);
+  const drawW = stageRect.renderWidth;
+  const drawH = stageRect.renderHeight;
   const imgScale = drawH / 900;
 
-  const imgX = (W - drawW) * 0.5;
-  const imgY = (H - drawH) * 0.5;
+  const imgX = stageRect.offsetX;
+  const imgY = stageRect.offsetY;
 
   const toScreenX = (nx: number) => imgX + nx * drawW;
   const toScreenY = (ny: number) => imgY + ny * drawH;

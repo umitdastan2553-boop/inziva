@@ -347,7 +347,7 @@ export function OverlayPanels({
       aria-label="Atmosfer ayarları"
     >
       <div
-        className="menzil-popover-in fixed right-[max(0.75rem,env(safe-area-inset-right))] sm:right-[max(1.5rem,env(safe-area-inset-right))] top-[calc(max(0.75rem,env(safe-area-inset-top))+3.1rem)] sm:top-[calc(max(1.25rem,env(safe-area-inset-top))+3.1rem)] w-[calc(100vw-1.5rem-env(safe-area-inset-left)-env(safe-area-inset-right))] max-w-[372px] max-h-[min(calc(100dvh-max(5.2rem,env(safe-area-inset-top)+env(safe-area-inset-bottom)+4.35rem)),680px)] flex flex-col rounded-2xl border border-[#f5e6cc]/16 bg-[#0e1511]/86 backdrop-blur-xl shadow-[0_20px_56px_rgba(4,7,5,0.58)] overflow-hidden"
+        className="menzil-popover-in fixed right-[max(12px,env(safe-area-inset-right))] sm:right-[max(24px,env(safe-area-inset-right))] top-[calc(max(12px,calc(env(safe-area-inset-top)+8px))+3.1rem)] w-[calc(100vw-24px-env(safe-area-inset-left)-env(safe-area-inset-right))] max-w-[372px] max-h-[min(calc(100dvh-max(5.5rem,env(safe-area-inset-top)+env(safe-area-inset-bottom)+5.2rem)),680px)] flex flex-col rounded-2xl border border-[#f5e6cc]/16 bg-[#0e1511]/88 backdrop-blur-xl shadow-[0_20px_56px_rgba(4,7,5,0.58)] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Sticky Header */}

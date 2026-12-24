@@ -14,6 +14,7 @@ export interface SanctuaryRenderParams {
   H: number;
   dpr?: number;
   sidebarOffsetPx?: number;
+  cameraPanX?: number;
   venue: SittingVenue;
   dervishCenterX: number;
   dervishGroundY: number;

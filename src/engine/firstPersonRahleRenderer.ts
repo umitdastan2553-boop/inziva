@@ -21,6 +21,7 @@ import { getCachedImage } from './imageCache';
 import { prefersReducedMotion } from './natureLifeRenderer';
 import { RAHLE_BOOK_CORNERS, RahleWritingController } from './rahleWritingSystem';
 import { computeFireFlicker } from './restSceneRenderer';
+import { computePanoramicCoverStageRect } from './sceneStageMath';
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
@@ -74,6 +75,7 @@ export interface FirstPersonRenderParams {
   dpr: number;
   isPortrait: boolean;
   sidebarOffsetPx: number;
+  cameraPanX?: number;
   windTime: number;
   rainIntensity: number;
   snowIntensity: number;
@@ -2012,29 +2014,22 @@ export class FirstPersonRahleController {
     const natW = img.naturalWidth;
     const natH = img.naturalHeight;
 
-    // 1. Full-bleed rock-solid object-cover (zero desktop camera floating; preserves mobile horizontal swipe)
-    const coverScale = Math.max(W / natW, H / natH);
-    const drawW = natW * coverScale;
-    const drawH = natH * coverScale;
+    // 1. Full-bleed locked panoramic object-cover (unified inertia + soft edge clamping with all venues)
+    const stageRect = computePanoramicCoverStageRect(
+      W,
+      H,
+      natW,
+      natH,
+      0.5,
+      0.5,
+      p.cameraPanX ?? 0
+    );
+    const drawW = stageRect.renderWidth;
+    const drawH = stageRect.renderHeight;
     const imgScale = drawH / 900;
 
-    // 50% 50% centered on the open manuscript & hands
-    const baseImgX = (W - drawW) * 0.5;
-    const baseImgY = (H - drawH) * 0.5;
-
-    // Exact safe pan bounds so the image ALWAYS covers [0..W] x [0..H]
-    const minImgX = W - drawW;
-    const maxImgX = 0;
-    const minImgY = H - drawH;
-    const maxImgY = 0;
-
-    // Mobile horizontal finger swipe only (zero mouse-driven camera float)
-    const availLeft = Math.max(0, maxImgX - baseImgX);
-    const availRight = Math.max(0, baseImgX - minImgX);
-    const swipeX = isPortrait ? (this.yaw < 0 ? -this.yaw * availLeft : -this.yaw * availRight) : 0;
-
-    const imgX = clamp(baseImgX + swipeX, minImgX, maxImgX);
-    const imgY = clamp(baseImgY, minImgY, maxImgY);
+    const imgX = stageRect.offsetX;
+    const imgY = stageRect.offsetY;
 
     // Exact coordinate projection locked pixel-for-pixel to the scaled & panned 16:9 image frame
     const toScreenX = (nx: number) => imgX + nx * drawW;

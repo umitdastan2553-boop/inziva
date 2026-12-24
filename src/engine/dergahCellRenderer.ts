@@ -15,6 +15,7 @@ import {
 } from './rareNatureEventBus';
 import { computeFireFlicker, drawSanctuaryDervish } from './restSceneRenderer';
 import { SanctuaryRenderParams } from './sanctuaryRenderer';
+import { computePanoramicCoverStageRect } from './sceneStageMath';
 import { readAudioReactivity, stepAudioReactivity } from '../utils/audioReactivity';
 
 const dergahCloudShadowEvent = createRareTimedEventState(210, 360);
@@ -3118,14 +3119,14 @@ function renderDergah3DPhotoScene(
   const natW = bgImg.naturalWidth;
   const natH = bgImg.naturalHeight;
 
-  // 1. Full-bleed rock-solid object-cover (zero camera/ground floating or mouse parallax)
-  const coverScale = Math.max(W / natW, H / natH);
-  const drawW = natW * coverScale;
-  const drawH = natH * coverScale;
+  // 1. Full-bleed locked panoramic object-cover (1:1 synced with hearth, window glass rain, candle & dervish)
+  const stageRect = computePanoramicCoverStageRect(W, H, natW, natH, 0.5, 0.5, p.cameraPanX ?? 0);
+  const drawW = stageRect.renderWidth;
+  const drawH = stageRect.renderHeight;
   const imgScale = drawH / 900;
 
-  const imgX = (W - drawW) * 0.5;
-  const imgY = (H - drawH) * 0.5;
+  const imgX = stageRect.offsetX;
+  const imgY = stageRect.offsetY;
 
   const toScreenX = (nx: number) => imgX + nx * drawW;
   const toScreenY = (ny: number) => imgY + ny * drawH;

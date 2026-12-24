@@ -7,6 +7,7 @@ import {
 } from './caveAtmosphere';
 import { drawDriftingSkyClouds, prefersReducedMotion } from './natureLifeRenderer';
 import { drawMountainValleyVista } from './sanctuaryRenderer';
+import { computePanoramicCoverStageRect } from './sceneStageMath';
 import { readAudioReactivity, stepAudioReactivity } from '../utils/audioReactivity';
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -1018,6 +1019,7 @@ export interface FirstPersonOutdoorSanctuaryParams {
   H: number;
   isPortrait: boolean;
   sidebarOffsetPx: number;
+  cameraPanX?: number;
   windTime: number;
   windStrength: number;
   activePose: ActiveRestPose;
@@ -2780,12 +2782,12 @@ function renderFirstPersonCavePhotoScene(
   const imgW = bgImg.naturalWidth || 2688;
   const imgH = bgImg.naturalHeight || 1512;
 
-  // Full-bleed object-cover geometry so every normalized (nx, ny) stays 100% pixel-locked
-  const coverScale = Math.max(W / imgW, H / imgH);
-  const drawW = imgW * coverScale;
-  const drawH = imgH * coverScale;
-  const drawX = (W - drawW) * 0.5;
-  const drawY = (H - drawH) * 0.5;
+  // Full-bleed locked panoramic object-cover geometry so every normalized (nx, ny) stays 100% pixel-locked
+  const stageRect = computePanoramicCoverStageRect(W, H, imgW, imgH, 0.5, 0.5, p.cameraPanX ?? 0);
+  const drawW = stageRect.renderWidth;
+  const drawH = stageRect.renderHeight;
+  const drawX = stageRect.offsetX;
+  const drawY = stageRect.offsetY;
   const imgScale = drawH / 1080;
 
   const nightF = clamp01(palette.nightFactor);

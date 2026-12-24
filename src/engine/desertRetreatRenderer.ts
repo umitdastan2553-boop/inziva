@@ -22,6 +22,7 @@ import { SanctuaryRenderParams } from './sanctuaryRenderer';
 import { readAudioReactivity, stepAudioReactivity } from '../utils/audioReactivity';
 import {
   computeCoverStageRect,
+  computePanoramicCoverStageRect,
   publishDesertDebugState,
   resolveDesertFocalPoint,
   VisibleBounds,
@@ -3050,14 +3051,24 @@ function renderDesertRetreatPhotoScene(
   const sessionProgress = clamp01(p.sessionProgress ?? 0);
   const totalSec = Math.max(20, p.sessionTotalSeconds ?? 1500);
 
-  // 1. LOCKED OBJECT-COVER COORDINATE BOX (shared SceneStage math; zero drift across desktop & mobile!)
+  // 1. LOCKED PANORAMIC OBJECT-COVER COORDINATE BOX (shared SceneStage math; zero drift across desktop & mobile!)
   const desertFocal = resolveDesertFocalPoint(W, H, natW, natH);
-  const stageRect = computeCoverStageRect(W, H, natW, natH, desertFocal.focalX, desertFocal.focalY);
+  const baseStageRect = computeCoverStageRect(W, H, natW, natH, desertFocal.focalX, desertFocal.focalY);
+  const stageRect = computePanoramicCoverStageRect(
+    W,
+    H,
+    natW,
+    natH,
+    desertFocal.focalX,
+    desertFocal.focalY,
+    p.cameraPanX ?? 0
+  );
   const drawW = stageRect.renderWidth;
   const drawH = stageRect.renderHeight;
   const imgX = stageRect.offsetX;
   const imgY = stageRect.offsetY;
-  const visibleBounds = stageRect.visibleBounds;
+  // Keep world-locked entities (caravan, mirage, birds, lizard) anchored to unpanned world bounds so panning never slides them
+  const visibleBounds = baseStageRect.visibleBounds;
 
   // Step authoritative shared Desert Wind Bus (`baseWind = 0.25`, 8–14s natural desert gusts)
   setDesertEventWindBoost(0);

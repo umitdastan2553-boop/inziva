@@ -23,6 +23,7 @@ import {
   subscribeRelaxModeChange,
 } from '../utils/audioReactivity';
 import { SceneStage } from './SceneStage';
+import type { LiveTimerClock } from '../engine/steppeScene';
 
 const walkingRisingBirdEvent = createRareTimedEventState(180, 300);
 
@@ -100,6 +101,7 @@ interface WalkingVideoBackdropProps {
   weather: WeatherMode;
   pomodoroMode?: PomodoroMode;
   workProgress: number; // 0..1
+  timingRef?: { current: LiveTimerClock };
 }
 
 interface RainDrop {
@@ -484,6 +486,7 @@ export const WalkingVideoBackdrop = forwardRef<WalkingVideoHandle, WalkingVideoB
       weather,
       pomodoroMode = 'focus',
       workProgress,
+      timingRef,
     },
     ref
   ) {
@@ -597,8 +600,31 @@ export const WalkingVideoBackdrop = forwardRef<WalkingVideoHandle, WalkingVideoB
       status === 'post_rest' ||
       status === 'post_rest_done';
 
+    // Sample live focus progress gently every 1.5s from timingRef when running so Seher mist
+    // dissipates smoothly without causing per-second App-level re-renders
+    const [sampledProgress, setSampledProgress] = useState<number>(workProgress);
+
+    useEffect(() => {
+      setSampledProgress(workProgress);
+    }, [workProgress]);
+
+    useEffect(() => {
+      if (status !== 'running' || pomodoroMode !== 'focus' || !timingRef) return undefined;
+      const sample = () => {
+        const timing = timingRef.current;
+        if (timing.isRunning && timing.targetEndTimeMs !== null && timing.totalSeconds > 0) {
+          const leftSec = Math.max(0, (timing.targetEndTimeMs - Date.now()) / 1000);
+          const next = clamp((timing.totalSeconds - leftSec) / timing.totalSeconds, 0, 1);
+          setSampledProgress((prev) => (Math.abs(prev - next) >= 0.002 ? next : prev));
+        }
+      };
+      sample();
+      const id = window.setInterval(sample, 1500);
+      return () => window.clearInterval(id);
+    }, [status, pomodoroMode, timingRef]);
+
     // While paused during focus, `workProgress` holds steady so dissipation stays frozen
-    const effectiveProgress = isBreakOrFinished ? 1 : clamp(workProgress, 0, 1);
+    const effectiveProgress = isBreakOrFinished ? 1 : clamp(sampledProgress, 0, 1);
 
     // 4-Stage Non-Linear Clearing Curves:
     // - 0%..15%: Heavy Seher plateau (denseBase ~0.94-1.00, blur ~0.92-1.00 -> ~88-94% ghostly veil)

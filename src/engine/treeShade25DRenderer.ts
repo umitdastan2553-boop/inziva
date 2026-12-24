@@ -13,6 +13,7 @@ import {
   getRareNatureGeneration,
 } from './rareNatureEventBus';
 import { SanctuaryRenderParams } from './sanctuaryRenderer';
+import { computePanoramicCoverStageRect } from './sceneStageMath';
 import { stepTreeBreezeBus } from './treeBreezeBus';
 import { readAudioReactivity, stepAudioReactivity } from '../utils/audioReactivity';
 
@@ -1249,14 +1250,14 @@ function renderTreeShade25DPhotoScene(
   }
   tree25DState.lastWindTime = windTime;
 
-  // 1. FULL-BLEED ROCK-SOLID OBJECT-COVER BACKGROUND (ZERO CAMERA/GROUND FLOATING OR PARALLAX)
-  const coverScale = Math.max(W / natW, H / natH);
-  const drawW = natW * coverScale;
-  const drawH = natH * coverScale;
+  // 1. FULL-BLEED LOCKED PANORAMIC OBJECT-COVER BACKGROUND (1:1 synced with dervish, tree canopy, tortoise & oil lamp)
+  const stageRect = computePanoramicCoverStageRect(W, H, natW, natH, 0.5, 0.5, p.cameraPanX ?? 0);
+  const drawW = stageRect.renderWidth;
+  const drawH = stageRect.renderHeight;
   const imgScale = drawH / 900;
 
-  const imgX = (W - drawW) * 0.5;
-  const imgY = (H - drawH) * 0.5;
+  const imgX = stageRect.offsetX;
+  const imgY = stageRect.offsetY;
 
   const toScreenX = (nx: number) => imgX + nx * drawW;
   const toScreenY = (ny: number) => imgY + ny * drawH;
