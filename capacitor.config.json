@@ -1,0 +1,14 @@
+{
+  "appId": "com.inziva.app",
+  "appName": "İnziva",
+  "webDir": "dist",
+  "backgroundColor": "#120E0A",
+  "plugins": {
+    "SplashScreen": {
+      "backgroundColor": "#120E0A",
+      "launchAutoHide": true,
+      "launchFadeOutDuration": 450,
+      "showSpinner": false
+    }
+  }
+}
