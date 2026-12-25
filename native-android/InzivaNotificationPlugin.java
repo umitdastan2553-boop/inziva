@@ -1,124 +1,99 @@
-name: Build Android APK
+package com.inziva.notif;
 
-on:
-  workflow_dispatch:
-  push:
-    branches: [ main ]
+import android.content.Context;
+import android.content.Intent;
+import android.os.Build;
+import androidx.core.content.ContextCompat;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
+@CapacitorPlugin(
+    name = "InzivaNotification",
+    permissions = {
+        @Permission(
+            alias = "notifications",
+            strings = { "android.permission.POST_NOTIFICATIONS" }
+        )
+    }
+)
+public class InzivaNotificationPlugin extends Plugin {
 
-    steps:
-      - name: Kodu çek
-        uses: actions/checkout@v4
+    @PluginMethod
+    public void requestPermission(PluginCall call) {
+        if (Build.VERSION.SDK_INT < 33) {
+            JSObject res = new JSObject();
+            res.put("granted", true);
+            call.resolve(res);
+            return;
+        }
+        if (getPermissionState("notifications") == PermissionState.GRANTED) {
+            JSObject res = new JSObject();
+            res.put("granted", true);
+            call.resolve(res);
+        } else {
+            requestPermissionForAlias("notifications", call, "notifPermCallback");
+        }
+    }
 
-      - name: Node.js kur
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
+    @PermissionCallback
+    private void notifPermCallback(PluginCall call) {
+        JSObject res = new JSObject();
+        res.put("granted", getPermissionState("notifications") == PermissionState.GRANTED);
+        call.resolve(res);
+    }
 
-      - name: Java 21 kur
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '21'
+    @PluginMethod
+    public void updateTimer(PluginCall call) {
+        Context context = getContext();
+        boolean active = Boolean.TRUE.equals(call.getBoolean("active", false));
+        String theme = call.getString("theme", "caravan");
 
-      - name: Bağımlılıkları yükle ve web projesini derle
-        run: |
-          npm install --legacy-peer-deps
-          npm run build
+        if (!active || "off".equalsIgnoreCase(theme)) {
+            context.stopService(new Intent(context, InzivaTimerService.class));
+            call.resolve();
+            return;
+        }
 
-      - name: Android projesini hazırla ve senkronize et
-        run: |
-          if [ ! -d "android" ]; then
-            npm install --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
-            npx cap add android
-          fi
-          npx cap sync android
+        if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
+            call.resolve();
+            return;
+        }
 
-      - name: İnziva logosundan APK ikonu ve açılış ekranı üret
-        run: |
-          if [ -f "public/inziva-logo.png" ]; then
-            mkdir -p assets
-            cp public/inziva-logo.png assets/icon-only.png
-            cp public/inziva-logo.png assets/icon-foreground.png
-            cp public/inziva-logo.png assets/splash.png
-            cp public/inziva-logo.png assets/splash-dark.png
-            npx -y @capacitor/assets generate --android \
-              --iconBackgroundColor '#120E0A' \
-              --iconBackgroundColorDark '#120E0A' \
-              --splashBackgroundColor '#120E0A' \
-              --splashBackgroundColorDark '#120E0A'
-          else
-            echo "Uyarı: public/inziva-logo.png bulunamadı."
-          fi
+        boolean paused = Boolean.TRUE.equals(call.getBoolean("paused", false));
+        String mode = call.getString("mode", "focus");
+        String label = call.getString("label", "Odak");
 
-      - name: Kervan ve Mum canlı bildirim eklentisini Android projesine bağla
-        run: |
-          if [ -d "native-android" ]; then
-            mkdir -p android/app/src/main/java/com/inziva/notif
-            cp native-android/InzivaTimerService.java android/app/src/main/java/com/inziva/notif/
-            cp native-android/InzivaNotificationPlugin.java android/app/src/main/java/com/inziva/notif/
+        Double endTsObj = call.getDouble("endTimestamp", 0.0);
+        Double totalMsObj = call.getDouble("totalMs", 1500000.0);
+        Double remMsObj = call.getDouble("remainingMs", 1500000.0);
 
-            MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java" | head -n 1)
-            if [ -n "$MAIN_ACT" ]; then
-              PKG_LINE=$(head -n 1 "$MAIN_ACT")
-              cat <<EOF > "$MAIN_ACT"
-          $PKG_LINE
+        long endTimestamp = endTsObj != null ? endTsObj.longValue() : 0L;
+        long totalMs = totalMsObj != null && totalMsObj > 0 ? totalMsObj.longValue() : 1500000L;
+        long remainingMs = remMsObj != null ? remMsObj.longValue() : totalMs;
 
-          import android.os.Bundle;
-          import com.getcapacitor.BridgeActivity;
-          import com.inziva.notif.InzivaNotificationPlugin;
+        Intent intent = new Intent(context, InzivaTimerService.class);
+        intent.putExtra("paused", paused);
+        intent.putExtra("mode", mode);
+        intent.putExtra("theme", theme);
+        intent.putExtra("label", label);
+        intent.putExtra("endTimestamp", endTimestamp);
+        intent.putExtra("totalMs", totalMs);
+        intent.putExtra("remainingMs", remainingMs);
 
-          public class MainActivity extends BridgeActivity {
-              @Override
-              public void onCreate(Bundle savedInstanceState) {
-                  registerPlugin(InzivaNotificationPlugin.class);
-                  super.onCreate(savedInstanceState);
-              }
-          }
-          EOF
-              sed -i 's/^          //' "$MAIN_ACT"
-            fi
+        ContextCompat.startForegroundService(context, intent);
+        call.resolve();
+    }
 
-            python3 - android/app/src/main/AndroidManifest.xml <<'PYEOF'
-          import sys
-          path = sys.argv[1]
-          with open(path, "r", encoding="utf-8") as f:
-              text = f.read()
-
-          perms = [
-              '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />',
-              '<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />',
-              '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />',
-          ]
-          for p in perms:
-              if p not in text:
-                  text = text.replace("<application", p + "\n    <application", 1)
-
-          service_xml = '''        <service
-                      android:name="com.inziva.notif.InzivaTimerService"
-                      android:enabled="true"
-                      android:exported="false"
-                      android:foregroundServiceType="dataSync" />'''
-
-          if "com.inziva.notif.InzivaTimerService" not in text:
-              text = text.replace("</application>", service_xml + "\n    </application>", 1)
-
-          with open(path, "w", encoding="utf-8") as f:
-              f.write(text)
-          PYEOF
-          fi
-
-      - name: Debug APK oluştur
-        working-directory: android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
-
-      - name: APK dosyasını yükle
-        uses: actions/upload-artifact@v4
-        with:
-          name: Inziva-Android-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+    @PluginMethod
+    public void stopTimer(PluginCall call) {
+        Context context = getContext();
+        context.stopService(new Intent(context, InzivaTimerService.class));
+        call.resolve();
+    }
+}
