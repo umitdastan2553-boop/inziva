@@ -42,7 +42,7 @@ jobs:
           if [ -f "public/inziva-logo.png" ]; then
             mkdir -p assets
             cp public/inziva-logo.png assets/icon-only.png
-            cp public/inziva-logo.png assets/icon-foreground.png
+            
             cp public/inziva-logo.png assets/splash.png
             cp public/inziva-logo.png assets/splash-dark.png
             npx -y @capacitor/assets generate --android \
