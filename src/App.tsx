@@ -57,6 +57,7 @@ import {
   FocusStyle,
   HorizonLandmarkType,
   MENZIL_ROUTES,
+  NotificationPanelTheme,
   PersistedMenzilState,
   PomodoroMode,
   SITTING_VENUE_OPTIONS,
@@ -88,6 +89,11 @@ import {
   subscribeAppStateChange,
   toggleMobileLandscapeOrientation,
 } from './utils/nativeBridge';
+import {
+  requestNotifPermission,
+  stopNativeTimer,
+  syncNativeTimer,
+} from './utils/nativeNotification';
 import {
   bindUiSoundAudioContextProvider,
   playPaperRustle,
@@ -156,6 +162,8 @@ function loadPersistedState(): PersistedMenzilState {
     notificationsEnabled: false,
     wakeLockEnabled: true,
     completionChimeEnabled: true,
+    backgroundTimerEnabled: true,
+    notificationTheme: 'caravan',
     backgroundAudioEnabled: false,
     openLastVenue: false,
     hapticsEnabled: true,
@@ -257,6 +265,16 @@ function loadPersistedState(): PersistedMenzilState {
       typeof parsed.completionChimeEnabled === 'boolean'
         ? parsed.completionChimeEnabled
         : true;
+    const validBackgroundTimerEnabled =
+      typeof parsed.backgroundTimerEnabled === 'boolean'
+        ? parsed.backgroundTimerEnabled
+        : true;
+    const validNotificationTheme: NotificationPanelTheme =
+      parsed.notificationTheme === 'caravan' ||
+      parsed.notificationTheme === 'candle' ||
+      parsed.notificationTheme === 'off'
+        ? parsed.notificationTheme
+        : 'caravan';
     const validBackgroundAudioEnabled =
       typeof parsed.backgroundAudioEnabled === 'boolean'
         ? parsed.backgroundAudioEnabled
@@ -314,6 +332,8 @@ function loadPersistedState(): PersistedMenzilState {
       notificationsEnabled: validNotificationsEnabled,
       wakeLockEnabled: validWakeLockEnabled,
       completionChimeEnabled: validCompletionChimeEnabled,
+      backgroundTimerEnabled: validBackgroundTimerEnabled,
+      notificationTheme: validNotificationTheme,
       backgroundAudioEnabled: validBackgroundAudioEnabled,
       openLastVenue: validOpenLastVenue,
       hapticsEnabled: validHapticsEnabled,
@@ -428,6 +448,12 @@ export default function App() {
   const [completionChimeEnabled, setCompletionChimeEnabled] = useState<boolean>(
     initial.completionChimeEnabled ?? true
   );
+  const [backgroundTimerEnabled, setBackgroundTimerEnabled] = useState<boolean>(
+    initial.backgroundTimerEnabled ?? true
+  );
+  const [notificationTheme, setNotificationTheme] = useState<NotificationPanelTheme>(
+    initial.notificationTheme ?? 'caravan'
+  );
   const [backgroundAudioEnabled, setBackgroundAudioEnabled] = useState<boolean>(
     initial.backgroundAudioEnabled ?? false
   );
@@ -492,6 +518,8 @@ export default function App() {
   notificationsEnabledRef.current = notificationsEnabled;
   const completionChimeEnabledRef = useRef<boolean>(completionChimeEnabled);
   completionChimeEnabledRef.current = completionChimeEnabled;
+  const backgroundTimerEnabledRef = useRef<boolean>(backgroundTimerEnabled);
+  backgroundTimerEnabledRef.current = backgroundTimerEnabled;
   const backgroundAudioEnabledRef = useRef<boolean>(backgroundAudioEnabled);
   backgroundAudioEnabledRef.current = backgroundAudioEnabled;
   const masterSoundEnabledRef = useRef<boolean>(masterSoundEnabled);
@@ -771,6 +799,8 @@ export default function App() {
         notificationsEnabled,
         wakeLockEnabled,
         completionChimeEnabled,
+        backgroundTimerEnabled,
+        notificationTheme,
         backgroundAudioEnabled,
         openLastVenue,
         hapticsEnabled,
@@ -805,6 +835,8 @@ export default function App() {
     notificationsEnabled,
     wakeLockEnabled,
     completionChimeEnabled,
+    backgroundTimerEnabled,
+    notificationTheme,
     backgroundAudioEnabled,
     openLastVenue,
     hapticsEnabled,
@@ -839,7 +871,8 @@ export default function App() {
       };
 
       // Schedule ONE offline local notification for targetEndMs (Capacitor APK)
-      if (notificationsEnabledRef.current) {
+      // strictly when the timer is allowed to continue in background
+      if (notificationsEnabledRef.current && backgroundTimerEnabledRef.current) {
         const trimmedIntent = intentionRef.current.trim();
         const venueLabel =
           focusStyle === 'sitting'
@@ -1026,13 +1059,52 @@ export default function App() {
 
       checkClock();
       const id = window.setInterval(checkClock, 150);
-      const unsubscribeAppState = subscribeAppStateChange((isActive) => {
-        if (isActive) {
+      const handleWindowFocus = () => {
+        if (backgroundTimerEnabledRef.current) {
           checkClock();
+        }
+      };
+      window.addEventListener('focus', handleWindowFocus);
+      const unsubscribeAppState = subscribeAppStateChange((isActive) => {
+        if (!isActive) {
+          // Toggle OFF: auto-pause cleanly at the exact second when leaving app or locking screen
+          if (!backgroundTimerEnabledRef.current) {
+            if (targetEndTimeRef.current !== null) {
+              const leftSec = Math.max(0, (targetEndTimeRef.current - Date.now()) / 1000);
+              exactRemainingRef.current = leftSec;
+              setRemainingSeconds(Math.ceil(leftSec));
+              targetEndTimeRef.current = null;
+              const frozenProgress =
+                activeModeDurationSeconds > 0
+                  ? Math.max(
+                      0,
+                      Math.min(1, (activeModeDurationSeconds - leftSec) / activeModeDurationSeconds)
+                    )
+                  : 0;
+              liveTimingRef.current = {
+                isRunning: false,
+                totalSeconds: activeModeDurationSeconds,
+                targetEndTimeMs: null,
+                staticProgress: frozenProgress,
+              };
+            }
+            walkingVideoRef.current?.pauseAll();
+            void cancelSessionEndNotification();
+            setStatus('paused');
+            setControlsDimmed(false);
+          }
+          return;
+        }
+
+        // Toggle ON: compute real wall-clock delta on foreground resume & smoothly complete if elapsed
+        checkClock();
+        if (targetEndTimeRef.current !== null) {
+          setRemainingSeconds(Math.ceil(exactRemainingRef.current));
         }
       });
       return () => {
         window.clearInterval(id);
+        window.removeEventListener('focus', handleWindowFocus);
         unsubscribeAppState();
         void cancelSessionEndNotification();
       };
@@ -1049,6 +1121,95 @@ export default function App() {
     targetEndTimeRef.current = null;
     return undefined;
   }, [status, pomodoroMode, activeModeDurationSeconds, workDurationSeconds, focusStyle, routeId]);
+
+  // Android live notification panel sync (Kervan / Mum) — strictly discrete transitions, zero per-second re-renders
+  const nativeNotifActiveRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    const isRunningOrPaused = status === 'running' || status === 'paused';
+    const shouldShow =
+      isRunningOrPaused && backgroundTimerEnabled && notificationTheme !== 'off';
+
+    if (!shouldShow) {
+      if (nativeNotifActiveRef.current) {
+        nativeNotifActiveRef.current = false;
+        void stopNativeTimer();
+      }
+      return undefined;
+    }
+
+    const totalMs = Math.max(1000, Math.round(activeModeDurationSeconds * 1000));
+    const liveRemainingMs =
+      status === 'running' && targetEndTimeRef.current !== null
+        ? Math.max(0, Math.round(targetEndTimeRef.current - Date.now()))
+        : Math.max(0, Math.round(exactRemainingRef.current * 1000));
+    const endTimestamp =
+      status === 'running'
+        ? targetEndTimeRef.current ?? Date.now() + liveRemainingMs
+        : 0;
+    const mode: 'focus' | 'break' = pomodoroMode === 'focus' ? 'focus' : 'break';
+    const venueLabel =
+      focusStyle === 'sitting'
+        ? currentVenueLabelRef.current
+        : currentRouteLabelRef.current;
+    const trimmedTask = activeTask?.name?.trim() ?? '';
+    const label =
+      mode === 'focus'
+        ? trimmedTask
+          ? `${trimmedTask} · ${venueLabel}`
+          : venueLabel
+        : pomodoroMode === 'long_break'
+          ? 'Uzun Mola'
+          : 'Kısa Mola';
+
+    const payload = {
+      active: true,
+      paused: status === 'paused',
+      mode,
+      theme: notificationTheme,
+      endTimestamp,
+      totalMs,
+      remainingMs: liveRemainingMs,
+      label,
+    };
+
+    const wasActive = nativeNotifActiveRef.current;
+    nativeNotifActiveRef.current = true;
+    let cancelled = false;
+
+    if (!wasActive && status === 'running') {
+      void requestNotifPermission().finally(() => {
+        if (!cancelled) {
+          void syncNativeTimer(payload);
+        }
+      });
+    } else {
+      void syncNativeTimer(payload);
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    status,
+    pomodoroMode,
+    backgroundTimerEnabled,
+    notificationTheme,
+    activeModeDurationSeconds,
+    activeTask?.name,
+    focusStyle,
+    sittingVenue,
+    routeId,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      if (nativeNotifActiveRef.current) {
+        nativeNotifActiveRef.current = false;
+        void stopNativeTimer();
+      }
+    };
+  }, []);
 
   // 5-second auto-fade timer during active focus
   const scheduleFade = useCallback(() => {
@@ -2653,6 +2814,8 @@ export default function App() {
         longBreakInterval={longBreakInterval}
         wakeLockEnabled={wakeLockEnabled}
         completionChimeEnabled={completionChimeEnabled}
+        backgroundTimerEnabled={backgroundTimerEnabled}
+        notificationTheme={notificationTheme}
         backgroundAudioEnabled={backgroundAudioEnabled}
         openLastVenue={openLastVenue}
         hapticsEnabled={hapticsEnabled}
@@ -2698,6 +2861,49 @@ export default function App() {
           hapticTick();
           playWoodTap(0.85);
           setCompletionChimeEnabled((prev) => !prev);
+        }}
+        onToggleBackgroundTimer={() => {
+          hapticTick();
+          playWoodTap(0.85);
+          setBackgroundTimerEnabled((prev) => {
+            const next = !prev;
+            if (!next) {
+              void cancelSessionEndNotification();
+            } else if (
+              statusRef.current === 'running' &&
+              notificationsEnabledRef.current &&
+              targetEndTimeRef.current !== null
+            ) {
+              const trimmedIntent = intentionRef.current.trim();
+              const venueLabel =
+                focusStyleRef.current === 'sitting'
+                  ? currentVenueLabelRef.current
+                  : currentRouteLabelRef.current;
+              if (pomodoroMode === 'focus') {
+                void scheduleSessionEndNotification(
+                  targetEndTimeRef.current,
+                  'Tefekkür vakti tamamlandı — İnziva',
+                  trimmedIntent
+                    ? `${trimmedIntent} · ${venueLabel}`
+                    : `${venueLabel} seansın tamamlandı.`
+                );
+              } else {
+                void scheduleSessionEndNotification(
+                  targetEndTimeRef.current,
+                  pomodoroMode === 'long_break'
+                    ? 'Uzun mola tamamlandı — İnziva'
+                    : 'Mola tamamlandı — İnziva',
+                  'Yeni bir odak seansına hazırsın.'
+                );
+              }
+            }
+            return next;
+          });
+        }}
+        onChangeNotificationTheme={(theme) => {
+          hapticTick();
+          playWoodTap(0.85);
+          setNotificationTheme(theme);
         }}
         onToggleBackgroundAudio={() => {
           hapticTick();

@@ -23,6 +23,7 @@ import {
   MenzilTaskItem,
   MIN_TARGET_TORCHES,
 } from '../data/dailyVazife';
+import { InzivaLogo } from './InzivaLogo';
 import { MinimalTorchIcon } from './MinimalTorchIcon';
 import {
   FocusStyle,
@@ -813,11 +814,9 @@ export const TimerSidebar = memo(function TimerSidebar({
         }`}
       >
         <div className="flex h-full w-full flex-col overflow-hidden rounded-r-2xl border-y border-r border-[#f5e6cc]/16 bg-[#0b130f]/82 backdrop-blur-xl shadow-[12px_0_40px_rgba(4,8,6,0.46)]">
-          {/* Minimal Header: Brand + Defter + Independent Close (X) */}
-          <div className="shrink-0 flex items-center justify-between gap-2 px-4 pt-3.5 pb-2.5 border-b border-[#f5e6cc]/10">
-            <span className="font-editorial text-[20px] font-light tracking-[0.06em] text-[#fdf6e7] leading-none">
-              İnziva
-            </span>
+          {/* Minimal Header: Brand Logo + Defter + Independent Close (X) */}
+          <div className="shrink-0 flex items-center justify-between gap-2 px-4 pt-3 pb-2 border-b border-[#f5e6cc]/10">
+            <InzivaLogo alt="İnziva" className="h-11 w-11" />
 
             <div className="flex shrink-0 items-center gap-1.5">
               <button

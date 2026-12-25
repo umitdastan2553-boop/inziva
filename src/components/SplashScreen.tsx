@@ -7,6 +7,7 @@ import {
 } from '../engine/imageCache';
 import { CameraViewMode, FocusStyle, SittingVenue } from '../types/menzil';
 import { hideNativeSplash } from '../utils/nativeBridge';
+import { InzivaLogo } from './InzivaLogo';
 
 interface SplashScreenProps {
   initialFocusStyle: FocusStyle;
@@ -115,20 +116,14 @@ export function SplashScreen({
           className="menzil-splash-glow pointer-events-none absolute -inset-12 rounded-full bg-[radial-gradient(circle,rgba(217,167,96,0.22)_0%,rgba(243,213,165,0.08)_42%,rgba(18,14,10,0)_72%)] blur-xl"
         />
 
-        <img
-          src={`${import.meta.env.BASE_URL}icon.svg`}
+        <InzivaLogo
           alt="İnziva"
-          width={92}
-          height={92}
-          decoding="async"
-          className="relative h-[88px] w-[88px] sm:h-[96px] sm:w-[96px] drop-shadow-[0_12px_28px_rgba(217,167,96,0.18)]"
+          className="relative h-[148px] w-[148px] sm:h-[168px] sm:w-[168px]"
         />
 
-        <h1 className="font-editorial relative mt-6 text-[28px] sm:text-[31px] font-normal tracking-[0.28em] pl-[0.28em] text-[#F3D5A5]/95">
-          İNZİVA
-        </h1>
+        <h1 className="sr-only">İnziva</h1>
 
-        <p className="relative mt-2 text-[12px] sm:text-[12.5px] font-light tracking-[0.14em] pl-[0.14em] text-[#D9A760]/60">
+        <p className="relative mt-2.5 text-[12px] sm:text-[12.5px] font-light tracking-[0.16em] pl-[0.16em] text-[#C9A45C]/75">
           Sükûnet ve Tefekkür
         </p>
       </div>

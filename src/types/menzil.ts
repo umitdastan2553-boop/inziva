@@ -52,6 +52,8 @@ export type SessionMode = 'focus' | 'rest';
 
 export type PomodoroMode = 'focus' | 'short_break' | 'long_break';
 
+export type NotificationPanelTheme = 'caravan' | 'candle' | 'off';
+
 export type FocusStyle = 'walking' | 'sitting';
 
 export type CameraViewMode = 'third_person' | 'first_person';
@@ -616,6 +618,8 @@ export interface PersistedMenzilState {
   notificationsEnabled?: boolean;
   wakeLockEnabled?: boolean;
   completionChimeEnabled?: boolean;
+  backgroundTimerEnabled?: boolean;
+  notificationTheme?: NotificationPanelTheme;
   backgroundAudioEnabled?: boolean;
   openLastVenue?: boolean;
   parallaxEnabled?: boolean;

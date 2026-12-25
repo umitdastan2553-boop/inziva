@@ -41,6 +41,7 @@ import {
 import {
   CameraViewMode,
   FocusStyle,
+  NotificationPanelTheme,
   SittingVenue,
   SkyTimeMode,
   SoundChannelConfig,
@@ -51,6 +52,7 @@ import {
   WeatherMode,
 } from '../types/menzil';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { InzivaLogo } from './InzivaLogo';
 import { ActivePanelType, AtmosphereTimeSlot, SceneSelectionId } from './TopBar';
 
 interface OverlayPanelsProps {
@@ -73,6 +75,8 @@ interface OverlayPanelsProps {
   longBreakInterval: number;
   wakeLockEnabled: boolean;
   completionChimeEnabled: boolean;
+  backgroundTimerEnabled: boolean;
+  notificationTheme: NotificationPanelTheme;
   backgroundAudioEnabled: boolean;
   openLastVenue: boolean;
   hapticsEnabled: boolean;
@@ -99,6 +103,8 @@ interface OverlayPanelsProps {
   onChangeLongBreakInterval: (interval: number) => void;
   onToggleWakeLock: () => void;
   onToggleCompletionChime: () => void;
+  onToggleBackgroundTimer: () => void;
+  onChangeNotificationTheme: (theme: NotificationPanelTheme) => void;
   onToggleBackgroundAudio: () => void;
   onToggleOpenLastVenue: () => void;
   onToggleHaptics: () => void;
@@ -280,6 +286,8 @@ export function OverlayPanels({
   longBreakInterval,
   wakeLockEnabled,
   completionChimeEnabled,
+  backgroundTimerEnabled,
+  notificationTheme,
   backgroundAudioEnabled,
   openLastVenue,
   hapticsEnabled,
@@ -302,6 +310,8 @@ export function OverlayPanels({
   onChangeLongBreakInterval,
   onToggleWakeLock,
   onToggleCompletionChime,
+  onToggleBackgroundTimer,
+  onChangeNotificationTheme,
   onToggleBackgroundAudio,
   onToggleOpenLastVenue,
   onToggleHaptics,
@@ -355,10 +365,13 @@ export function OverlayPanels({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Sticky Header */}
-        <div className="flex shrink-0 items-center justify-between border-b border-[#f5e6cc]/10 px-4 py-2.5">
-          <h2 className="font-editorial text-[18px] font-light tracking-[0.04em] text-[#fbf4e6]">
-            Atmosfer
-          </h2>
+        <div className="flex shrink-0 items-center justify-between border-b border-[#f5e6cc]/10 px-4 py-2">
+          <div className="flex items-center gap-2">
+            <InzivaLogo decorative className="h-9 w-9" />
+            <h2 className="font-editorial text-[18px] font-light tracking-[0.04em] text-[#fbf4e6]">
+              Atmosfer
+            </h2>
+          </div>
           <button
             type="button"
             onClick={onClose}
@@ -810,8 +823,12 @@ export function OverlayPanels({
             )}
           </section>
 
-          {/* 4. BÖLÜM: POMODORO DÖNGÜ AYARI */}
-          <section className="px-4 py-3" aria-label="Pomodoro uzun mola aralığı">
+          {/* 4. BÖLÜM: ZAMANLAYICI & POMODORO AYARLARI */}
+          <section className="px-4 py-3.5 space-y-2.5" aria-label="Zamanlayıcı ayarları">
+            <span className="block text-[10.5px] font-medium uppercase tracking-[0.12em] text-[#e8d5b2]/65">
+              Zamanlayıcı Ayarları
+            </span>
+
             <div className="flex items-center justify-between gap-3">
               <span className="text-[11.5px] font-light text-[#ebdbb9]/82">
                 Uzun mola aralığı
@@ -845,6 +862,74 @@ export function OverlayPanels({
                   </button>
                 </div>
                 <span>odak sonrası</span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-[#f5e6cc]/10 bg-white/[0.025] px-3 py-2">
+              <div className="min-w-0">
+                <div className="text-[12px] font-normal text-[#fbf4e6]/92 leading-snug">
+                  Arka Planda Devam Et
+                </div>
+                <div className="text-[10.5px] font-light text-[#e7d6b7]/52 leading-snug">
+                  Uygulamadan çıkınca veya ekranı kapatınca sayaç çalışmaya devam etsin
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={backgroundTimerEnabled}
+                aria-label="Arka Planda Devam Et"
+                onClick={onToggleBackgroundTimer}
+                className={`relative inline-flex h-[22px] w-[40px] shrink-0 items-center rounded-full border transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#f6e3be]/65 ${
+                  backgroundTimerEnabled
+                    ? 'border-[#C9A45C]/65 bg-[#C9A45C]/30'
+                    : 'border-[#f5e6cc]/16 bg-[#070d0a]/65'
+                }`}
+              >
+                <span
+                  className={`inline-block h-[16px] w-[16px] rounded-full transition-transform duration-200 ${
+                    backgroundTimerEnabled
+                      ? 'translate-x-[20px] bg-[#F5DFA9] shadow-[0_0_8px_rgba(245,223,169,0.55)]'
+                      : 'translate-x-[2px] bg-[#e6d5b8]/55'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="rounded-xl border border-[#f5e6cc]/10 bg-white/[0.025] px-3 py-2.5 space-y-2">
+              <div className="text-[12px] font-normal text-[#fbf4e6]/92 leading-snug">
+                Bildirim Paneli Görünümü
+              </div>
+              <div
+                role="radiogroup"
+                aria-label="Bildirim Paneli Görünümü"
+                className="grid grid-cols-3 gap-1.5 rounded-xl border border-[#f5e6cc]/12 bg-[#070d0a]/55 p-1"
+              >
+                {(
+                  [
+                    { id: 'caravan', label: 'Kervan' },
+                    { id: 'candle', label: 'Mum' },
+                    { id: 'off', label: 'Kapalı' },
+                  ] as const
+                ).map((option) => {
+                  const active = notificationTheme === option.id;
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => onChangeNotificationTheme(option.id)}
+                      className={`flex h-8 items-center justify-center rounded-lg border text-[11.5px] transition-all duration-150 active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#f6e3be]/65 ${
+                        active
+                          ? 'border-[#C9A45C]/65 bg-[#C9A45C]/24 text-[#F5DFA9] font-normal shadow-[0_0_10px_rgba(201,164,92,0.18)]'
+                          : 'border-transparent bg-transparent text-[#ebd9ba]/68 font-light hover:bg-white/[0.05] hover:text-[#fff9ee]'
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </section>
