@@ -28,6 +28,7 @@ public class InzivaTimerService extends Service {
     private static final int NOTIF_ID = 4077;
 
     public static final String ACTION_TOGGLE_PAUSE = "com.inziva.notif.ACTION_TOGGLE_PAUSE";
+    public static final String ACTION_TOGGLE_HIDE_TIME = "com.inziva.notif.ACTION_TOGGLE_HIDE_TIME";
     public static final String ACTION_STOP = "com.inziva.notif.ACTION_STOP";
     public static final String BROADCAST_TIMER_ACTION = "com.inziva.notif.TIMER_CONTROL";
 
@@ -35,6 +36,7 @@ public class InzivaTimerService extends Service {
     private NotificationManager notifManager;
 
     private boolean paused = false;
+    private boolean hideTime = false;
     private String mode = "focus";
     private String theme = "caravan";
     private String label = "Odak";
@@ -71,6 +73,11 @@ public class InzivaTimerService extends Service {
             if (ACTION_STOP.equals(action)) {
                 sendControlBroadcast("stop", true, 0L);
                 stopSelfClean();
+                return START_NOT_STICKY;
+            }
+            if (ACTION_TOGGLE_HIDE_TIME.equals(action)) {
+                hideTime = !hideTime;
+                updateNotification(computeRemainingMs());
                 return START_NOT_STICKY;
             }
             if (ACTION_TOGGLE_PAUSE.equals(action)) {
@@ -200,20 +207,32 @@ public class InzivaTimerService extends Service {
         if (progress > 1f) progress = 1f;
 
         String timeStr = formatTime(remMs);
+        String displayTime = hideTime ? "" : timeStr;
         boolean isRest = paused || "break".equalsIgnoreCase(mode);
         boolean isCandle = "candle".equalsIgnoreCase(theme);
 
-        String title = "İnziva · " + label + " — " + timeStr;
+        String title = hideTime
+            ? ("İnziva · " + label)
+            : ("İnziva · " + label + " — " + timeStr);
+
         String subtitle;
         if (isCandle) {
-            subtitle = isRest ? "Mum dinlenmede" : "Sükûnet vakti · %" + Math.round(progress * 100f);
+            if (isRest) {
+                subtitle = "Mum dinlenmede";
+            } else {
+                subtitle = hideTime ? "Sükûnet vakti" : ("Sükûnet vakti · %" + Math.round(progress * 100f));
+            }
         } else {
-            subtitle = isRest ? "Kervan vahada istirahatte" : "Kervan menzile ilerliyor · %" + Math.round(progress * 100f);
+            if (isRest) {
+                subtitle = "Kervan vahada istirahatte";
+            } else {
+                subtitle = hideTime ? "Kervan menzile ilerliyor" : ("Kervan menzile ilerliyor · %" + Math.round(progress * 100f));
+            }
         }
 
         Bitmap banner = isCandle
-            ? renderCandleBitmap(progress, timeStr, isRest, tick)
-            : renderCaravanBitmap(progress, timeStr, isRest, tick);
+            ? renderCandleBitmap(progress, displayTime, isRest, tick)
+            : renderCaravanBitmap(progress, displayTime, isRest, tick);
 
         Intent launchIntent = getPackageManager().getLaunchIntentForPackage(getPackageName());
         PendingIntent pi = null;
@@ -233,6 +252,15 @@ public class InzivaTimerService extends Service {
             this,
             101,
             toggleIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+
+        Intent hideIntent = new Intent(this, InzivaTimerService.class);
+        hideIntent.setAction(ACTION_TOGGLE_HIDE_TIME);
+        PendingIntent hidePi = PendingIntent.getService(
+            this,
+            103,
+            hideIntent,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
@@ -258,6 +286,11 @@ public class InzivaTimerService extends Service {
                 paused ? android.R.drawable.ic_media_play : android.R.drawable.ic_media_pause,
                 paused ? "Devam Et" : "Duraklat",
                 togglePi
+            )
+            .addAction(
+                android.R.drawable.ic_menu_view,
+                hideTime ? "Göster" : "Gizle",
+                hidePi
             )
             .addAction(
                 android.R.drawable.ic_menu_close_clear_cancel,
@@ -371,17 +404,20 @@ public class InzivaTimerService extends Service {
             }
         }
 
-        p.setColor(Color.parseColor("#F5DFA9"));
-        p.setTypeface(Typeface.SERIF);
-        p.setTextAlign(Paint.Align.RIGHT);
-        p.setTextSize(34f);
-        c.drawText(timeStr, w - 28f, 48f, p);
+        if (timeStr != null && !timeStr.isEmpty()) {
+            p.setColor(Color.parseColor("#F5DFA9"));
+            p.setTypeface(Typeface.SERIF);
+            p.setTextAlign(Paint.Align.RIGHT);
+            p.setTextSize(34f);
+            c.drawText(timeStr, w - 28f, 48f, p);
+        }
 
         p.setColor(Color.argb(190, 247, 239, 224));
         p.setTypeface(Typeface.SANS_SERIF);
+        p.setTextAlign(Paint.Align.RIGHT);
         p.setTextSize(15f);
         String caption = isRest ? "Vahada istirahat" : "Menzile yolculuk";
-        c.drawText(caption, w - 28f, 70f, p);
+        c.drawText(caption, w - 28f, (timeStr != null && !timeStr.isEmpty()) ? 70f : 44f, p);
 
         return bmp;
     }
@@ -624,4 +660,82 @@ public class InzivaTimerService extends Service {
             p.setShader(new RadialGradient(
                 cx, topY - 26f, 135f + pulse,
                 Color.argb(120, 245, 223, 169),
-                Color.
+                Color.TRANSPARENT,
+                Shader.TileMode.CLAMP
+            ));
+            c.drawCircle(cx, topY - 26f, 135f + pulse, p);
+            p.setShader(null);
+        }
+
+        p.setColor(Color.parseColor("#C9A45C"));
+        c.drawRoundRect(new RectF(cx - 46f, baseY, cx + 46f, baseY + 9f), 5f, 5f, p);
+
+        p.setShader(new LinearGradient(
+            cx - 24f, topY, cx + 24f, baseY,
+            Color.parseColor("#F7EFE0"),
+            Color.parseColor("#C7B598"),
+            Shader.TileMode.CLAMP
+        ));
+        c.drawRoundRect(new RectF(cx - 22f, topY, cx + 22f, baseY), 6f, 6f, p);
+        p.setShader(null);
+
+        p.setColor(Color.parseColor("#EFE3CE"));
+        c.drawRoundRect(new RectF(cx + 11f, topY + 2f, cx + 17f, Math.min(baseY - 4f, topY + 22f)), 3f, 3f, p);
+
+        p.setColor(Color.parseColor("#2A1D13"));
+        p.setStrokeWidth(2.6f);
+        c.drawLine(cx, topY, cx, topY - 10f, p);
+
+        if (isRest) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(2.2f);
+            p.setColor(Color.argb(110, 200, 195, 185));
+            float sway = (float) Math.sin(frame * 0.8f) * 6f;
+            Path smoke = new Path();
+            smoke.moveTo(cx, topY - 12f);
+            smoke.cubicTo(cx - 10f + sway, topY - 30f, cx + 10f - sway, topY - 48f, cx + sway, topY - 68f);
+            c.drawPath(smoke, p);
+            p.setStyle(Paint.Style.FILL);
+        } else {
+            float sway = (float) Math.sin(frame * 1.6f) * 2.5f;
+            float fh = 30f + (float) Math.cos(frame * 1.9f) * 2.5f;
+
+            p.setColor(Color.parseColor("#D9822B"));
+            Path outer = new Path();
+            outer.moveTo(cx, topY - 9f);
+            outer.cubicTo(cx - 12f, topY - 15f, cx - 6f + sway, topY - 9f - fh * 0.7f, cx + sway, topY - 9f - fh);
+            outer.cubicTo(cx + 6f + sway, topY - 9f - fh * 0.7f, cx + 12f, topY - 15f, cx, topY - 9f);
+            c.drawPath(outer, p);
+
+            p.setColor(Color.parseColor("#FFF4D2"));
+            Path inner = new Path();
+            inner.moveTo(cx, topY - 11f);
+            inner.cubicTo(cx - 6f, topY - 16f, cx - 3f + sway * 0.5f, topY - 24f, cx + sway * 0.5f, topY - 28f);
+            inner.cubicTo(cx + 3f + sway * 0.5f, topY - 24f, cx + 6f, topY - 16f, cx, topY - 11f);
+            c.drawPath(inner, p);
+        }
+
+        float textX = w * 0.68f;
+        boolean hasTime = timeStr != null && !timeStr.isEmpty();
+        if (hasTime) {
+            p.setColor(Color.parseColor("#F5DFA9"));
+            p.setTypeface(Typeface.SERIF);
+            p.setTextAlign(Paint.Align.CENTER);
+            p.setTextSize(54f);
+            c.drawText(timeStr, textX, h * 0.48f, p);
+        }
+
+        p.setColor(Color.argb(200, 247, 239, 224));
+        p.setTypeface(Typeface.SANS_SERIF);
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setTextSize(hasTime ? 17f : 22f);
+        c.drawText(isRest ? "Sükûnet Molası" : "Tefekkür ve Odak", textX, hasTime ? (h * 0.62f) : (h * 0.52f), p);
+
+        p.setColor(Color.argb(70, 201, 164, 92));
+        c.drawRoundRect(new RectF(textX - 90f, h * 0.72f, textX + 90f, h * 0.72f + 4f), 2f, 2f, p);
+        p.setColor(Color.parseColor("#C9A45C"));
+        c.drawRoundRect(new RectF(textX - 90f, h * 0.72f, textX - 90f + 180f * progress, h * 0.72f + 4f), 2f, 2f, p);
+
+        return bmp;
+    }
+}
