@@ -50,6 +50,7 @@ jobs:
               --iconBackgroundColorDark '#120E0A' \
               --splashBackgroundColor '#120E0A' \
               --splashBackgroundColorDark '#120E0A'
+            rm -rf android/app/src/main/res/mipmap-anydpi-v26
           else
             echo "Uyarı: public/inziva-logo.png bulunamadı."
           fi
