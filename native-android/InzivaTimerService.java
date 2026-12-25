@@ -27,6 +27,10 @@ public class InzivaTimerService extends Service {
     private static final String CHANNEL_ID = "inziva_live_timer_channel";
     private static final int NOTIF_ID = 4077;
 
+    public static final String ACTION_TOGGLE_PAUSE = "com.inziva.notif.ACTION_TOGGLE_PAUSE";
+    public static final String ACTION_STOP = "com.inziva.notif.ACTION_STOP";
+    public static final String BROADCAST_TIMER_ACTION = "com.inziva.notif.TIMER_CONTROL";
+
     private final Handler handler = new Handler(Looper.getMainLooper());
     private NotificationManager notifManager;
 
@@ -63,6 +67,32 @@ public class InzivaTimerService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null) {
+            String action = intent.getAction();
+            if (ACTION_STOP.equals(action)) {
+                sendControlBroadcast("stop", true, 0L);
+                stopSelfClean();
+                return START_NOT_STICKY;
+            }
+            if (ACTION_TOGGLE_PAUSE.equals(action)) {
+                if (!paused) {
+                    pausedRemainingMs = computeRemainingMs();
+                    paused = true;
+                    endTimestamp = 0L;
+                    handler.removeCallbacks(ticker);
+                } else {
+                    paused = false;
+                    endTimestamp = System.currentTimeMillis() + pausedRemainingMs;
+                    handler.removeCallbacks(ticker);
+                    if (pausedRemainingMs > 0) {
+                        handler.postDelayed(ticker, 1000L);
+                    }
+                }
+                long rem = computeRemainingMs();
+                updateNotification(rem);
+                sendControlBroadcast(paused ? "pause" : "resume", paused, rem);
+                return START_NOT_STICKY;
+            }
+
             paused = intent.getBooleanExtra("paused", false);
             String m = intent.getStringExtra("mode");
             String t = intent.getStringExtra("theme");
@@ -109,6 +139,15 @@ public class InzivaTimerService extends Service {
     @Override
     public IBinder onBind(Intent intent) {
         return null;
+    }
+
+    private void sendControlBroadcast(String control, boolean isPaused, long remainingMs) {
+        Intent bc = new Intent(BROADCAST_TIMER_ACTION);
+        bc.setPackage(getPackageName());
+        bc.putExtra("control", control);
+        bc.putExtra("paused", isPaused);
+        bc.putExtra("remainingMs", remainingMs);
+        sendBroadcast(bc);
     }
 
     private void stopSelfClean() {
@@ -188,6 +227,24 @@ public class InzivaTimerService extends Service {
             );
         }
 
+        Intent toggleIntent = new Intent(this, InzivaTimerService.class);
+        toggleIntent.setAction(ACTION_TOGGLE_PAUSE);
+        PendingIntent togglePi = PendingIntent.getService(
+            this,
+            101,
+            toggleIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+
+        Intent stopIntent = new Intent(this, InzivaTimerService.class);
+        stopIntent.setAction(ACTION_STOP);
+        PendingIntent stopPi = PendingIntent.getService(
+            this,
+            102,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(getApplicationInfo().icon)
             .setContentTitle(title)
@@ -197,6 +254,16 @@ public class InzivaTimerService extends Service {
             .setSilent(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setPriority(NotificationCompat.PRIORITY_LOW)
+            .addAction(
+                paused ? android.R.drawable.ic_media_play : android.R.drawable.ic_media_pause,
+                paused ? "Devam Et" : "Duraklat",
+                togglePi
+            )
+            .addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                "Bitir",
+                stopPi
+            )
             .setStyle(new NotificationCompat.BigPictureStyle()
                 .bigPicture(banner)
                 .bigLargeIcon((Bitmap) null));
@@ -557,78 +624,4 @@ public class InzivaTimerService extends Service {
             p.setShader(new RadialGradient(
                 cx, topY - 26f, 135f + pulse,
                 Color.argb(120, 245, 223, 169),
-                Color.TRANSPARENT,
-                Shader.TileMode.CLAMP
-            ));
-            c.drawCircle(cx, topY - 26f, 135f + pulse, p);
-            p.setShader(null);
-        }
-
-        p.setColor(Color.parseColor("#C9A45C"));
-        c.drawRoundRect(new RectF(cx - 46f, baseY, cx + 46f, baseY + 9f), 5f, 5f, p);
-
-        p.setShader(new LinearGradient(
-            cx - 24f, topY, cx + 24f, baseY,
-            Color.parseColor("#F7EFE0"),
-            Color.parseColor("#C7B598"),
-            Shader.TileMode.CLAMP
-        ));
-        c.drawRoundRect(new RectF(cx - 22f, topY, cx + 22f, baseY), 6f, 6f, p);
-        p.setShader(null);
-
-        p.setColor(Color.parseColor("#EFE3CE"));
-        c.drawRoundRect(new RectF(cx + 11f, topY + 2f, cx + 17f, Math.min(baseY - 4f, topY + 22f)), 3f, 3f, p);
-
-        p.setColor(Color.parseColor("#2A1D13"));
-        p.setStrokeWidth(2.6f);
-        c.drawLine(cx, topY, cx, topY - 10f, p);
-
-        if (isRest) {
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(2.2f);
-            p.setColor(Color.argb(110, 200, 195, 185));
-            float sway = (float) Math.sin(frame * 0.8f) * 6f;
-            Path smoke = new Path();
-            smoke.moveTo(cx, topY - 12f);
-            smoke.cubicTo(cx - 10f + sway, topY - 30f, cx + 10f - sway, topY - 48f, cx + sway, topY - 68f);
-            c.drawPath(smoke, p);
-            p.setStyle(Paint.Style.FILL);
-        } else {
-            float sway = (float) Math.sin(frame * 1.6f) * 2.5f;
-            float fh = 30f + (float) Math.cos(frame * 1.9f) * 2.5f;
-
-            p.setColor(Color.parseColor("#D9822B"));
-            Path outer = new Path();
-            outer.moveTo(cx, topY - 9f);
-            outer.cubicTo(cx - 12f, topY - 15f, cx - 6f + sway, topY - 9f - fh * 0.7f, cx + sway, topY - 9f - fh);
-            outer.cubicTo(cx + 6f + sway, topY - 9f - fh * 0.7f, cx + 12f, topY - 15f, cx, topY - 9f);
-            c.drawPath(outer, p);
-
-            p.setColor(Color.parseColor("#FFF4D2"));
-            Path inner = new Path();
-            inner.moveTo(cx, topY - 11f);
-            inner.cubicTo(cx - 6f, topY - 16f, cx - 3f + sway * 0.5f, topY - 24f, cx + sway * 0.5f, topY - 28f);
-            inner.cubicTo(cx + 3f + sway * 0.5f, topY - 24f, cx + 6f, topY - 16f, cx, topY - 11f);
-            c.drawPath(inner, p);
-        }
-
-        float textX = w * 0.68f;
-        p.setColor(Color.parseColor("#F5DFA9"));
-        p.setTypeface(Typeface.SERIF);
-        p.setTextAlign(Paint.Align.CENTER);
-        p.setTextSize(54f);
-        c.drawText(timeStr, textX, h * 0.48f, p);
-
-        p.setColor(Color.argb(200, 247, 239, 224));
-        p.setTypeface(Typeface.SANS_SERIF);
-        p.setTextSize(17f);
-        c.drawText(isRest ? "Sükûnet Molası" : "Tefekkür ve Odak", textX, h * 0.62f, p);
-
-        p.setColor(Color.argb(70, 201, 164, 92));
-        c.drawRoundRect(new RectF(textX - 90f, h * 0.72f, textX + 90f, h * 0.72f + 4f), 2f, 2f, p);
-        p.setColor(Color.parseColor("#C9A45C"));
-        c.drawRoundRect(new RectF(textX - 90f, h * 0.72f, textX - 90f + 180f * progress, h * 0.72f + 4f), 2f, 2f, p);
-
-        return bmp;
-    }
-}
+                Color.
