@@ -70,9 +70,19 @@ public class InzivaTimerService extends Service {
             if (m != null) mode = m;
             if (t != null) theme = t;
             if (l != null) label = l;
-            endTimestamp = intent.getLongExtra("endTimestamp", 0L);
+            long incomingEnd = intent.getLongExtra("endTimestamp", 0L);
             totalMs = Math.max(1000L, intent.getLongExtra("totalMs", 1500000L));
             pausedRemainingMs = Math.max(0L, intent.getLongExtra("remainingMs", totalMs));
+
+            if (!paused) {
+                if (incomingEnd > System.currentTimeMillis()) {
+                    endTimestamp = incomingEnd;
+                } else {
+                    endTimestamp = System.currentTimeMillis() + pausedRemainingMs;
+                }
+            } else {
+                endTimestamp = 0L;
+            }
         }
 
         long rem = computeRemainingMs();
